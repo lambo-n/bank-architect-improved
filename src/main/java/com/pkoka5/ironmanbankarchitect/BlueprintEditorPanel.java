@@ -241,6 +241,8 @@ final class BlueprintEditorPanel extends JPanel
 	}
 
 	void configureBankPreview(Consumer<BankOrganizationPreview> action) { bankPreview = action; }
+	boolean isEditing() { return draft != null; }
+	boolean hasUnsavedChanges() { return draft != null && draft.canUndo(); }
 
 	void publishBankPreview()
 	{
@@ -525,7 +527,7 @@ final class BlueprintEditorPanel extends JPanel
 		keepCurrentOrder.setSelected(tabs.getSelectedIndex() >= 0 && model.plan().keepsCurrentOrder(tabs.getSelectedIndex()));
 		keepCurrentOrder.setEnabled(ready && !editing);
 		edit.setEnabled(ready && !editing && !latest.getCategories().get(tabs.getSelectedIndex()).getItems().isEmpty());
-		undo.setEnabled(editing && draft.canUndo() && !saving);
+		undo.setEnabled(editing && !stale && draft.canUndo() && !saving);
 		cancel.setEnabled(editing && !saving);
 		save.setEnabled(editing && !stale && !saving);
 		reset.setEnabled(ready && !editing && latest.getCategories().get(tabs.getSelectedIndex()).hasManualOrder());

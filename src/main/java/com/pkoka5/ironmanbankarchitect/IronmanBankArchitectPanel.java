@@ -99,8 +99,14 @@ final class IronmanBankArchitectPanel extends PluginPanel
 	private BankOrganizationPreview renderedLayoutPreview;
 	private String arrangeOpenTagKey;
 	private JDialog bankDialog;
-	private BlueprintEditorPanel blueprintEditor;
+	BlueprintEditorPanel blueprintEditor;
 	private JButton exportBlueprintButton;
+	// Seams for the unsaved-blueprint prompts, so tests never open a modal dialog.
+	Consumer<String> blueprintNotice = message -> JOptionPane.showMessageDialog(this, message,
+		"Unsaved blueprint changes", JOptionPane.INFORMATION_MESSAGE);
+	BooleanSupplier discardBlueprintChanges = () -> JOptionPane.showConfirmDialog(bankDialog,
+		"Close the blueprint and discard your unsaved changes?", "Unsaved blueprint changes",
+		JOptionPane.YES_NO_OPTION, JOptionPane.WARNING_MESSAGE) == JOptionPane.YES_OPTION;
 	private ReleaseNoticePanel releaseNotice;
 	private Runnable settingsAction = () -> {}, issuesAction = () -> {};
 	private Consumer<BankOrganizationPreview> bankPreview = preview -> {};
@@ -145,6 +151,7 @@ final class IronmanBankArchitectPanel extends PluginPanel
 
 		analyzeButton = new JButton("Analyze Bank");
 		analyzeButton.addActionListener(event -> {
+			if (blueprintEditBlocks()) return;
 			analyzeCallback.run();
 			refreshAnalysis();
 		});
@@ -157,12 +164,14 @@ final class IronmanBankArchitectPanel extends PluginPanel
 
 		assignCategoriesButton = new JButton();
 		assignCategoriesButton.addActionListener(event -> {
+			if (!guideController.isCategoryAssignMode() && blueprintEditBlocks()) return;
 			guideController.toggleCategoryAssignMode();
 			refreshControls();
 		});
 
 		resetOverridesButton = new JButton("Reset Corrections");
 		resetOverridesButton.addActionListener(event -> {
+			if (blueprintEditBlocks()) return;
 			resetOverridesCallback.run();
 			refreshControls();
 		});
@@ -225,7 +234,8 @@ final class IronmanBankArchitectPanel extends PluginPanel
 		sizeToSidebar(alchModeChooser, 22);
 		nameTheClosedChooser(alchModeChooser, "Alch");
 		alchModeChooser.addActionListener(event -> {
-			if (!refreshingOptions)
+			if (!refreshingOptions && blueprintEditBlocks()) refreshLayoutOptions();
+			else if (!refreshingOptions)
 			{
 				bankLayoutModel.saveOptions(bankLayoutModel.options().withAlchMode((AlchMode) alchModeChooser.getSelectedItem()));
 				refreshProfiles();
@@ -350,6 +360,7 @@ final class IronmanBankArchitectPanel extends PluginPanel
 		refreshPresetChoices();
 		presetChooser.addActionListener(event -> {
 			if (refreshingPreset || presetChooser.getSelectedItem() == null) return;
+			if (blueprintEditBlocks()) { refreshPresetChoices(); return; }
 			bankLayoutModel.selectPresetChoice(presetChooser.getSelectedItem().toString());
 			refreshSettings();
 		});
@@ -523,7 +534,7 @@ final class IronmanBankArchitectPanel extends PluginPanel
 
 	void moveBlueprintTab(int from, int to, String expectedContext)
 	{
-		if (movingTab) return;
+		if (movingTab || blueprintEditBlocks()) return;
 		movingTab = true;
 		stopBankPreview();
 		renderLayoutEditor();
@@ -547,6 +558,11 @@ final class IronmanBankArchitectPanel extends PluginPanel
 		BankLayoutPlan completed = updated.completedFor(bankLayoutModel.preset());
 		if (completed.serialize().equals(layoutPlan.serialize()))
 		{
+			return;
+		}
+		if (blueprintEditBlocks())
+		{
+			renderLayoutEditor();
 			return;
 		}
 
@@ -700,8 +716,9 @@ final class IronmanBankArchitectPanel extends PluginPanel
 		resetButton.setFont(FontManager.getRunescapeSmallFont());
 		resetButton.setToolTipText(
 			"Forget this tag's saved order; the curated order stands again");
-		resetButton.addActionListener(event ->
-			bankLayoutModel.saveBlockOrder(tagKey, Collections.emptyList()));
+		resetButton.addActionListener(event -> {
+			if (!blueprintEditBlocks()) bankLayoutModel.saveBlockOrder(tagKey, Collections.emptyList());
+		});
 		reset.add(resetButton, BorderLayout.WEST);
 		sizeToSidebar(reset, 26);
 		layoutRows.add(reset);
@@ -749,6 +766,7 @@ final class IronmanBankArchitectPanel extends PluginPanel
 		{
 			return;
 		}
+		if (blueprintEditBlocks()) return;
 		keys.add(to, keys.remove(from));
 		bankLayoutModel.saveBlockOrder(tagKey, keys);
 	}
@@ -841,7 +859,8 @@ final class IronmanBankArchitectPanel extends PluginPanel
 		box.setToolTipText(tooltip);
 		box.setAlignmentX(LEFT_ALIGNMENT);
 		box.addActionListener(event -> {
-			if (!refreshingOptions)
+			if (!refreshingOptions && blueprintEditBlocks()) refreshLayoutOptions();
+			else if (!refreshingOptions)
 			{
 				BankLayoutOptions base = bankLayoutModel.options();
 				bankLayoutModel.saveOptions(new BankLayoutOptions(base.fillGearRows(), base.fillHerbloreRows(),
@@ -950,7 +969,8 @@ final class IronmanBankArchitectPanel extends PluginPanel
 		chooser.setToolTipText(tooltip);
 		styleChooser(chooser);
 		chooser.addActionListener(event -> {
-			if (!refreshingOptions)
+			if (!refreshingOptions && blueprintEditBlocks()) renderLayoutEditor();
+			else if (!refreshingOptions)
 			{
 				T chosen = chooser.getItemAt(chooser.getSelectedIndex());
 				bankLayoutModel.saveOptions(update.apply(bankLayoutModel.options(), chosen));
@@ -1087,6 +1107,7 @@ final class IronmanBankArchitectPanel extends PluginPanel
 
 	private void saveLayoutAs()
 	{
+		if (blueprintEditBlocks()) return;
 		String suggested = bankLayoutModel.matchingProfile();
 		String name = JOptionPane.showInputDialog(this, "Name for this layout:",
 			suggested.isEmpty() || bankLayoutModel.defaultProfileName().equals(suggested)
@@ -1122,6 +1143,7 @@ final class IronmanBankArchitectPanel extends PluginPanel
 	 */
 	private void importLayout()
 	{
+		if (blueprintEditBlocks()) return;
 		String pasted = JOptionPane.showInputDialog(this,
 			"Paste the layout code you were given:", "");
 		if (pasted == null)
@@ -1154,6 +1176,7 @@ final class IronmanBankArchitectPanel extends PluginPanel
 
 	private void deleteSelectedProfile()
 	{
+		if (blueprintEditBlocks()) return;
 		String matching = bankLayoutModel.matchingProfile();
 		if (matching.isEmpty() || bankLayoutModel.defaultProfileName().equals(matching))
 		{
@@ -1322,6 +1345,7 @@ final class IronmanBankArchitectPanel extends PluginPanel
 
 	private void forgetKeptBlueprint()
 	{
+		if (blueprintEditBlocks()) return;
 		String value = bankLayoutModel.acceptedBlueprint();
 		String context = bankLayoutModel.editingContext();
 		if (value.isEmpty() || JOptionPane.showConfirmDialog(this,
@@ -1598,6 +1622,7 @@ final class IronmanBankArchitectPanel extends PluginPanel
 			bankDialog = new JDialog(owner instanceof Frame ? (Frame) owner : null, "Bank Blueprint", false);
 			bankDialog.setSize(DIALOG_WIDTH, DIALOG_HEIGHT);
 			bankDialog.setLocationRelativeTo(this);
+			bankDialog.setDefaultCloseOperation(WindowConstants.DO_NOTHING_ON_CLOSE);
 			exportBlueprintButton = new JButton("Copy Blueprint Export");
 			exportBlueprintButton.addActionListener(event -> copyBlueprintExport());
 			blueprintEditor = new BlueprintEditorPanel(bankLayoutModel, this::itemCell,
@@ -1621,11 +1646,7 @@ final class IronmanBankArchitectPanel extends PluginPanel
 			bankDialog.add(footer, BorderLayout.SOUTH);
 			bankDialog.addWindowListener(new java.awt.event.WindowAdapter()
 			{
-				@Override public void windowClosing(java.awt.event.WindowEvent event)
-				{
-					stopBankPreview();
-					blueprintEditor.cancelEdit();
-				}
+				@Override public void windowClosing(java.awt.event.WindowEvent event) { requestCloseBankDialog(); }
 			});
 		}
 
@@ -1651,6 +1672,30 @@ final class IronmanBankArchitectPanel extends PluginPanel
 	private void refreshBankDialog(BankOrganizationPreview preview)
 	{
 		if (blueprintEditor != null) blueprintEditor.setPreview(preview);
+	}
+
+	/**
+	 * Layout, profile and analysis changes replace the preview an open blueprint edit was built
+	 * from, which left only Undo and Cancel usable. They wait until the edit is saved or discarded;
+	 * an edit with nothing to lose simply closes.
+	 */
+	private boolean blueprintEditBlocks()
+	{
+		if (blueprintEditor == null) return false;
+		if (!blueprintEditor.hasUnsavedChanges()) blueprintEditor.cancelEdit();
+		if (!blueprintEditor.isEditing()) return false;
+		blueprintNotice.accept("Your blueprint has unsaved changes.\nSave them, or Undo or Cancel them, "
+			+ "in the Bank Blueprint window before changing the layout.");
+		if (bankDialog != null) bankDialog.toFront();
+		return true;
+	}
+
+	void requestCloseBankDialog()
+	{
+		if (blueprintEditor != null && blueprintEditor.hasUnsavedChanges() && !discardBlueprintChanges.getAsBoolean()) return;
+		stopBankPreview();
+		if (blueprintEditor != null) blueprintEditor.cancelEdit();
+		if (bankDialog != null) bankDialog.setVisible(false);
 	}
 
 	private JLabel itemCell(BankPreviewItem item)
