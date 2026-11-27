@@ -1086,6 +1086,16 @@ public final class BankOrganizationPreviewBuilder
 			return recordBlocks(customCannon ? honorBlockOrder(planned) : planned);
 		}
 
+		/** An item holding several bank slots would shift every column after it, so it follows the grid. */
+		private static List<BankPreviewItem> setColumns(List<BankPreviewItem> dense, int start, Map<Integer, Integer> slots)
+		{
+			List<BankPreviewItem> single = new ArrayList<>(), multi = new ArrayList<>();
+			for (BankPreviewItem item : dense) (item.physicalBankSlotCount() > 1 ? multi : single).add(item);
+			List<BankPreviewItem> planned = new ArrayList<>(GearSetSemanticRuleSet.setColumns(single, start, slots::get));
+			planned.addAll(multi);
+			return planned;
+		}
+
 		/**
 		 * Gear is the one category with two curated grid shapes, so its layout
 		 * carries three values: the three-style best-gear overview (the
@@ -1127,8 +1137,9 @@ public final class BankOrganizationPreviewBuilder
 				int start = planned.stream().mapToInt(BankPreviewItem::physicalBankSlotCount).sum();
 				Map<Integer, Integer> slots = new HashMap<>();
 				for (BankPreviewItem item : dense) slots.put(item.getItemId(), GearItemSorter.slotRankOf(item, gearStats));
-				planned.addAll(dense.stream().anyMatch(item -> item.physicalBankSlotCount() > 1)
-					? dense : GearSetSemanticRuleSet.packSections(dense, start, slots::get));
+				planned.addAll(options.gearLayout() == GearLayout.GRID_SETS ? setColumns(dense, start, slots)
+					: dense.stream().anyMatch(item -> item.physicalBankSlotCount() > 1) ? dense
+					: GearSetSemanticRuleSet.packSections(dense, start, slots::get));
 			}
 			planned.addAll(ammo);
 			return planned;

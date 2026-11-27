@@ -145,6 +145,86 @@ public final class GearSetSemanticRuleSet
 		return Arrays.asList(cells);
 	}
 
+	/**
+	 * Sets together: each owned set of three or more pieces is one head-to-feet column (several pieces
+	 * per slot sit side by side), up to eight across and tallest first; loose gear and partial sets
+	 * fill the gaps in reading order. A bank tab cannot hold
+	 * gaps, so when loose gear runs short the sets costing the most slots flow as loose pieces, weakest first.
+	 */
+	public static List<BankPreviewItem> setColumns(List<BankPreviewItem> dense, int physicalStart,
+		java.util.function.IntUnaryOperator slotOf)
+	{
+		Map<Integer, BankPreviewItem> present = new LinkedHashMap<>();
+		Map<Integer, Integer> ranks = new HashMap<>();
+		for (BankPreviewItem item : dense) { present.put(item.getItemId(), item); ranks.put(item.getItemId(), ranks.size()); }
+		List<List<List<Integer>>> sets = new ArrayList<>();
+		Set<Integer> used = new HashSet<>();
+		for (ItemSetCatalog.SetDefinition family : SETS.get())
+		{
+			// Reviewed family order runs head to feet; only pieces sharing a known slot sit side by side.
+			Map<Integer, List<Integer>> rows = new LinkedHashMap<>();
+			List<Integer> owned = new ArrayList<>();
+			for (int id : family.getItemIds()) if (present.containsKey(id) && !used.contains(id))
+			{
+				int slot = slotOf.applyAsInt(id);
+				rows.computeIfAbsent(slot < 13 ? slot : -1 - owned.size(), key -> new ArrayList<>()).add(id);
+				owned.add(id);
+			}
+			// One or two pieces are better spent as filler holding the other columns straight.
+			boolean voidKit = owned.stream().allMatch(GearSetSemanticRuleSet::isVoid);
+			if (owned.size() < (voidKit ? 2 : 3) || rows.values().stream().anyMatch(row -> row.size() > 8)) continue;
+			used.addAll(owned);
+			boolean even = rows.values().stream().mapToInt(List::size).distinct().count() == 1;
+			sets.add(even || !voidKit || owned.size() > 8
+				? new ArrayList<>(rows.values()) : Collections.singletonList(owned));
+		}
+		// Tallest first, so each band holds sets of similar height and leaves few gaps; strongest first within a height.
+		sets.sort(Comparator.comparingInt((List<List<Integer>> set) -> -set.size())
+			.thenComparingInt(set -> set.stream().flatMap(List::stream).mapToInt(ranks::get).min().getAsInt()));
+		// Every gap can be filled exactly when the columns span no more slots than there are items.
+		int offset = physicalStart % 8;
+		while (columns(sets, present, offset).size() > dense.size())
+		{
+			int drop = sets.size() - 1, best = Integer.MAX_VALUE;
+			for (int i = sets.size() - 1; i >= 0; i--)
+			{
+				List<List<List<Integer>>> without = new ArrayList<>(sets);
+				without.remove(i);
+				int span = columns(without, present, offset).size();
+				if (span < best) { best = span; drop = i; }
+			}
+			sets.remove(drop);
+		}
+		Set<Integer> columned = new HashSet<>();
+		sets.forEach(set -> set.forEach(columned::addAll));
+		List<BankPreviewItem> cells = columns(sets, present, offset);
+		Iterator<BankPreviewItem> next = dense.stream().filter(item -> !columned.contains(item.getItemId())).iterator();
+		cells.replaceAll(cell -> cell != null ? cell : next.next());
+		next.forEachRemaining(cells::add);
+		return cells;
+	}
+
+	private static List<BankPreviewItem> columns(List<List<List<Integer>>> sets, Map<Integer, BankPreviewItem> items, int offset)
+	{
+		List<BankPreviewItem> cells = new ArrayList<>();
+		int column = offset, top = 0, bottom = 0;
+		for (List<List<Integer>> set : sets)
+		{
+			int width = set.stream().mapToInt(List::size).max().getAsInt();
+			if (column + width > 8) { column = 0; top = Math.max(bottom, top + 1); }
+			for (int row = 0; row < set.size(); row++)
+				for (int i = 0; i < set.get(row).size(); i++)
+				{
+					int at = (top + row) * 8 + column + i - offset;
+					while (cells.size() <= at) cells.add(null);
+					cells.set(at, items.get(set.get(row).get(i)));
+				}
+			column += width;
+			bottom = Math.max(bottom, top + set.size());
+		}
+		return cells;
+	}
+
 	private static boolean weapon(int id, java.util.function.IntUnaryOperator slotOf)
 	{
 		int slot = slotOf.applyAsInt(id); return slot >= 8 && slot <= 10;
