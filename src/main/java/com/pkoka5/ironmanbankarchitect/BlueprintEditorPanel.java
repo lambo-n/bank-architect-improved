@@ -37,6 +37,8 @@ final class BlueprintEditorPanel extends JPanel
 	private final JCheckBox keepCurrentOrder = new JCheckBox("Keep current order");
 	private final JComboBox<String> moveMode = new JComboBox<>(new String[]{"Swap", "Insert"});
 	private int selectedItem = -1;
+	/** Ctrl/Cmd-click selection for Insert mode, kept in displayed (bank) order. */
+	private final TreeSet<Integer> multiSelection = new TreeSet<>();
 	private final JTextArea status = new JTextArea("Analyze your bank to begin.", 2, 0);
 	private BankOrganizationPreview latest;
 	private BankOrganizationPreview source;
@@ -115,7 +117,8 @@ final class BlueprintEditorPanel extends JPanel
 		if (!readOnly) add(footer, BorderLayout.SOUTH);
 		edit.addActionListener(event -> beginEdit());
 		review.addActionListener(event -> showChanges());
-		undo.addActionListener(event -> { selectedItem = -1; draft.undo(); renderDraft(); });
+		undo.addActionListener(event -> { clearSelection(); draft.undo(); renderDraft(); });
+		moveMode.addActionListener(event -> { if (draft != null) { clearSelection(); renderDraft(); } });
 		cancel.addActionListener(event -> cancelEdit());
 		save.addActionListener(event -> saveDraft());
 		reset.addActionListener(event -> resetTab());
@@ -134,13 +137,13 @@ final class BlueprintEditorPanel extends JPanel
 			String chosen = (String) JOptionPane.showInputDialog(this,
 				"Choose a category for the selected item. Save to keep this change.", "Assign blueprint category",
 				JOptionPane.QUESTION_MESSAGE, null, names,
-				BankTags.byKey(draft.items().get(selectedItem).getLayoutTagKey()).getName());
+				BankTags.byKey(draft.items().get(multiSelection.isEmpty() ? selectedItem : multiSelection.first()).getLayoutTagKey()).getName());
 			BankTags.all().stream()
 				.filter(tag -> tag.getName().equals(chosen)).findFirst().ifPresent(tag -> assignSelectedCategory(tag.getKey()));
 		});
 		tabs.addChangeListener(event -> {
 			if (draft != null && tabs.getSelectedIndex() >= 0) {
-				selectedItem = -1;
+				clearSelection();
 				editedTab = tabs.getSelectedIndex();
 				draft.selectTab(editedTab);
 				renderDraft();
@@ -269,9 +272,17 @@ final class BlueprintEditorPanel extends JPanel
 
 	void assignSelectedCategory(String tag)
 	{
-		if (draft == null || selectedItem < 0 || saving || source == null || latest != source
+		if (draft == null || selectedItem < 0 && multiSelection.isEmpty() || saving || source == null || latest != source
 			|| !model.editingContext().equals(context)) return;
 		int target = model.plan().destinationOf(tag);
+		if (!multiSelection.isEmpty())
+		{
+			if (target < 0) return;
+			draft.moveAllAcross(editedTab, multiSelection, target, tag);
+			clearSelection();
+			renderDraft();
+			return;
+		}
 		if (target < 0 || draft.items().get(selectedItem).isBlank()
 			|| tag.equals(draft.items().get(selectedItem).getLayoutTagKey())) return;
 		draft.moveAcross(editedTab, selectedItem, target, draft.itemCount(target), tag);
@@ -284,7 +295,7 @@ final class BlueprintEditorPanel extends JPanel
 	{
 		if (saving) return;
 		draft = null;
-		selectedItem = -1;
+		clearSelection();
 		source = null;
 		editingChanged.accept(false);
 		renderTabs();
@@ -385,7 +396,7 @@ final class BlueprintEditorPanel extends JPanel
 			if (editable)
 			{
 				final int from = index;
-				if (index == selectedItem) cell.setBorder(BorderFactory.createLineBorder(Color.GREEN, 2));
+				if (index == selectedItem || multiSelection.contains(index)) cell.setBorder(BorderFactory.createLineBorder(Color.GREEN, 2));
 				draftCells.add(cell);
 				MouseAdapter mouse = new MouseAdapter()
 				{
@@ -394,7 +405,24 @@ final class BlueprintEditorPanel extends JPanel
 					{
 						if (dragged || !SwingUtilities.isLeftMouseButton(event)
 							|| saving || source == null || latest != source || !model.editingContext().equals(context)) return;
-						if (selectedItem == from) selectedItem = -1;
+						boolean insert = "Insert".equals(moveMode.getSelectedItem());
+						if (insert && (event.isControlDown() || event.isMetaDown()))
+						{
+							// Ctrl/Cmd-click builds a selection; a single selection joins it.
+							if (selectedItem >= 0) multiSelection.add(selectedItem);
+							selectedItem = -1;
+							if (!multiSelection.remove(from)) multiSelection.add(from);
+						}
+						else if (insert && !multiSelection.isEmpty())
+						{
+							if (multiSelection.contains(from)) multiSelection.remove(from);
+							else
+							{
+								draft.insertAll(multiSelection, from);
+								multiSelection.clear();
+							}
+						}
+						else if (selectedItem == from) selectedItem = -1;
 						else if (selectedItem < 0) selectedItem = from;
 						else {
 							draft.place(selectedItem, from, "Swap".equals(moveMode.getSelectedItem()));
@@ -415,7 +443,7 @@ final class BlueprintEditorPanel extends JPanel
 					{
 						if (dragSource < 0 || saving) return;
 						dragged = true;
-						selectedItem = -1;
+						clearSelection();
 						Point point = SwingUtilities.convertPoint(cell, event.getPoint(), draftGrid);
 						Point tabPoint = SwingUtilities.convertPoint(cell, event.getPoint(), tabs);
 						dropTab = tabs.indexAtLocation(tabPoint.x, tabPoint.y);
@@ -467,6 +495,12 @@ final class BlueprintEditorPanel extends JPanel
 		return scroll;
 	}
 
+	private void clearSelection()
+	{
+		selectedItem = -1;
+		multiSelection.clear();
+	}
+
 	private int insertionBoundary(Point point)
 	{
 		for (int i = 0; i < draftCells.size(); i++)
@@ -498,12 +532,15 @@ final class BlueprintEditorPanel extends JPanel
 		capture.setEnabled(ready && !editing);
 		review.setEnabled(ready && !editing);
 		moveMode.setEnabled(editing && !stale && !saving);
-		assign.setEnabled(editing && selectedItem >= 0 && !draft.items().get(selectedItem).isBlank() && !stale && !saving);
+		assign.setEnabled(editing && (!multiSelection.isEmpty() || selectedItem >= 0 && !draft.items().get(selectedItem).isBlank())
+			&& !stale && !saving);
 		if (saving) status.setText("Saving local blueprint...");
 		else if (stale) status.setText("Bank or layout changed. Cancel to load the latest preview.");
-		else if (editing) status.setText(selectedItem >= 0
+		else if (editing) status.setText(!multiSelection.isEmpty()
+			? multiSelection.size() + " selected (green): click a target slot to insert them in bank order, or Assign category. Ctrl/Cmd-click toggles."
+			: selectedItem >= 0
 			? "Selected (green): click a target slot or Assign category. Save keeps changes; Cancel discards them."
-			: "Select an item, then a target slot (Swap/Insert). Save updates the plan; move bank items manually.");
+			: "Select an item, then a target slot (Swap/Insert). In Insert mode, Ctrl/Cmd-click selects several items.");
 		else if (ready)
 		{
 			BankCategoryPreview selected = latest.getCategories().get(tabs.getSelectedIndex());

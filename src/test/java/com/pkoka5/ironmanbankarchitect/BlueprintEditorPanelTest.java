@@ -632,6 +632,92 @@ public class BlueprintEditorPanelTest
 		cell.dispatchEvent(new MouseEvent(cell, MouseEvent.MOUSE_CLICKED, 2, 0, 5, 10, 1, false, MouseEvent.BUTTON1));
 	}
 
+	private static void ctrlClick(BlueprintEditorPanel panel, String id)
+	{
+		JLabel cell = (JLabel) find(panel, id);
+		int ctrl = java.awt.event.InputEvent.CTRL_DOWN_MASK;
+		cell.dispatchEvent(new MouseEvent(cell, MouseEvent.MOUSE_PRESSED, 0, ctrl, 5, 10, 1, false, MouseEvent.BUTTON1));
+		cell.dispatchEvent(new MouseEvent(cell, MouseEvent.MOUSE_RELEASED, 1, ctrl, 5, 10, 1, false, MouseEvent.BUTTON1));
+		cell.dispatchEvent(new MouseEvent(cell, MouseEvent.MOUSE_CLICKED, 2, ctrl, 5, 10, 1, false, MouseEvent.BUTTON1));
+	}
+
+	@Test public void ctrlClickSelectsSeveralItemsAndInsertsThemInBankOrder() throws Exception
+	{
+		SwingUtilities.invokeAndWait(() -> {
+			Model model = new Model();
+			BlueprintEditorPanel panel = panel(model);
+			panel.setPreview(new BankOrganizationPreview(BankPresets.IRONMAN, Arrays.asList(new BankCategoryPreview(
+				BankPresets.IRONMAN.getCategories().get(0), Arrays.asList(item(995), item(2347), item(13204), item(1755))))));
+			PreviewCapture capture = new PreviewCapture();
+			panel.configureBankPreview(capture);
+			button(panel, "Edit this tab").doClick();
+			@SuppressWarnings("unchecked") javax.swing.JComboBox<String> mode =
+				(javax.swing.JComboBox<String>) findCombo(panel);
+			mode.setSelectedItem("Insert");
+			ctrlClick(panel, "13204");
+			ctrlClick(panel, "995");
+			assertTrue(button(panel, "Assign category...").isEnabled());
+			click(panel, "1755");
+			assertEquals(Arrays.asList(2347, 1755, 995, 13204), ids(capture.items(0)));
+			button(panel, "Undo").doClick();
+			assertEquals(Arrays.asList(995, 2347, 13204, 1755), ids(capture.items(0)));
+			mode.setSelectedItem("Swap");
+			ctrlClick(panel, "995");
+			ctrlClick(panel, "1755");
+			assertEquals("Swap mode ignores Ctrl and swaps one pair", Arrays.asList(1755, 2347, 13204, 995), ids(capture.items(0)));
+		});
+	}
+
+	@Test public void multiSelectionAssignsEveryItemToTheChosenCategoryAsOneStep() throws Exception
+	{
+		SwingUtilities.invokeAndWait(() -> {
+			Model model = new Model();
+			BlueprintEditorPanel panel = assignmentPanel(model);
+			PreviewCapture capture = new PreviewCapture();
+			panel.configureBankPreview(capture);
+			panel.beginEdit();
+			@SuppressWarnings("unchecked") javax.swing.JComboBox<String> mode =
+				(javax.swing.JComboBox<String>) findCombo(panel);
+			mode.setSelectedItem("Insert");
+			List<Integer> before = ids(capture.items(0));
+			ctrlClick(panel, "13204");
+			ctrlClick(panel, "995");
+			panel.assignSelectedCategory("potions");
+			int potions = model.plan().destinationOf("potions");
+			List<Integer> moved = ids(capture.items(potions));
+			assertEquals("Both items arrive in their bank order",
+				before.indexOf(995) < before.indexOf(13204) ? Arrays.asList(995, 13204) : Arrays.asList(13204, 995),
+				moved.subList(moved.size() - 2, moved.size()));
+			assertFalse(ids(capture.items(0)).contains(995));
+			assertFalse(ids(capture.items(0)).contains(13204));
+			assertEquals(0, ((javax.swing.JTabbedPane) panel.getComponent(0)).getSelectedIndex());
+			button(panel, "Undo").doClick();
+			assertEquals("One undo restores the whole batch", before, ids(capture.items(0)));
+			assertFalse(button(panel, "Undo").isEnabled());
+			ctrlClick(panel, "13204");
+			ctrlClick(panel, "995");
+			panel.assignSelectedCategory("potions");
+			panel.saveDraft();
+			assertEquals("potions", model.routes.get("995#0").tag);
+			assertEquals("potions", model.routes.get("13204#0").tag);
+			assertEquals(potions, model.routes.get("995#0").tab);
+		});
+	}
+
+	private static Component findCombo(Container container)
+	{
+		for (Component component : container.getComponents())
+		{
+			if (component instanceof javax.swing.JComboBox) return component;
+			if (component instanceof Container)
+			{
+				Component result = findCombo((Container) component);
+				if (result != null) return result;
+			}
+		}
+		return null;
+	}
+
 	@Test public void pendingSaveCannotBeRepeatedAndRejectionKeepsDraftUntilCancel() throws Exception
 	{
 		SwingUtilities.invokeAndWait(() -> {
