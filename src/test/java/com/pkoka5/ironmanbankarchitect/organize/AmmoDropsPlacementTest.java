@@ -185,7 +185,7 @@ public class AmmoDropsPlacementTest
 	}
 
 	@Test
-	public void aNewDropsToCombatEditorMoveSurvivesReloadAndResetRestoresDrops()
+	public void aNewDropsToCombatEditorMoveSurvivesReloadAndTabOrderReset()
 	{
 		BankSnapshot bank = bank(892, 2, 11212);
 		BlueprintItemOrders saved = routes("boss-loot", "gear", plan.destinationOf("gear"), CORRECTABLE);
@@ -193,9 +193,11 @@ public class AmmoDropsPlacementTest
 		for (int id : CORRECTABLE) assertPlacement(preview, id, "gear", plan.destinationOf("gear"));
 		assertPlacement(preview, 11212, "loot-ammunition", plan.destinationOf("boss-loot"));
 		assertPreserved(bank, preview);
+		// Issue #51: Reset tab order releases positions, never the player's category choices.
 		BankOrganizationPreview reset = build(bank, ammoStats(DROP_AMMO), CategoryOverrideSource.NONE, plan,
-			saved.resetTab(plan.destinationOf("gear")));
-		for (int id : CORRECTABLE) assertPlacement(reset, id, "loot-ammunition", plan.destinationOf("boss-loot"));
+			saved.resetTab(plan.destinationOf("gear"), plan));
+		for (int id : CORRECTABLE) assertPlacement(reset, id, "gear", plan.destinationOf("gear"));
+		assertPreserved(bank, reset);
 	}
 
 	@Test

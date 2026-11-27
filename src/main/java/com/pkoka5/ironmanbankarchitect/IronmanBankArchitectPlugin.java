@@ -723,7 +723,7 @@ public final class IronmanBankArchitectPlugin extends Plugin
 					if (!before.equals(after)) return false;
 					BlueprintItemOrders orders = activeOptions().itemOrders().withDestinations(routes);
 					for (Map.Entry<Integer, List<Integer>> entry : requested.entrySet())
-						orders = reset ? orders.resetTab(entry.getKey()) : orders.withTab(entry.getKey(), entry.getValue());
+						orders = reset ? orders.resetTab(entry.getKey(), activePlan()) : orders.withTab(entry.getKey(), entry.getValue());
 					return storeItemOrders(activeProfileName(), orders);
 				});
 			}
@@ -823,7 +823,16 @@ public final class IronmanBankArchitectPlugin extends Plugin
 			@Override
 			public void save(BankLayoutPlan plan)
 			{
+				BankLayoutPlan before = activePlan().completedFor(activePreset());
 				if (!ensureCustom()) return;
+				BlueprintItemOrders items = activeOptions().itemOrders();
+				BlueprintItemOrders relocated = items.withTagsRelocated(before, plan.completedFor(activePreset()));
+				if (relocated != items)
+				{
+					BlueprintOrderProfiles orders = BlueprintOrderProfiles.parse(settings().get("blueprintOrdersByProfile", ""));
+					orders.put(activeProfileName(), relocated);
+					settings().set("blueprintOrdersByProfile", orders.serialize());
+				}
 				storeProfiles(savedProfiles().withProfile(activeProfileName(), plan.completedFor(activePreset()).serialize()));
 				settings().set("tabOrder", plan.completedFor(activePreset()).serialize());
 				analyzeBank();

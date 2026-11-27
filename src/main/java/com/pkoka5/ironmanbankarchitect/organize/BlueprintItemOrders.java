@@ -247,13 +247,40 @@ public final class BlueprintItemOrders
 		return new BlueprintItemOrders(orders, null, routes);
 	}
 
-	/** Reset also releases incoming per-item destinations for this tab. */
-	public BlueprintItemOrders resetTab(int tab)
+	/**
+	 * Reset releases saved positions only. Category choices stay: a captured route that
+	 * recorded a personal category becomes an ordinary choice for that category's tab.
+	 */
+	public BlueprintItemOrders resetTab(int tab, BankLayoutPlan plan)
 	{
 		BlueprintItemOrders cleared = withTab(tab, Collections.emptyList());
-		Map<String, Destination> routes = new LinkedHashMap<>(destinations);
-		routes.values().removeIf(destination -> destination.tab == tab);
+		Map<String, Destination> routes = new LinkedHashMap<>();
+		destinations.forEach((key, target) -> {
+			if (target.tab != tab || !target.captured) routes.put(key, target);
+			else if (!target.tag.equals(target.originalTag) && plan.destinationOf(target.tag) >= 0)
+				routes.put(key, new Destination(plan.destinationOf(target.tag), target.originalTag, target.tag));
+		});
 		return new BlueprintItemOrders(cleared.orders, null, routes);
+	}
+
+	/** Moving a tag to another tab carries every saved item destination for that tag with it. */
+	public BlueprintItemOrders withTagsRelocated(BankLayoutPlan before, BankLayoutPlan after)
+	{
+		if (!isSupported()) return this;
+		Map<String, Destination> routes = new LinkedHashMap<>();
+		boolean changed = false;
+		for (Map.Entry<String, Destination> entry : destinations.entrySet())
+		{
+			Destination target = entry.getValue();
+			int now = after.destinationOf(target.tag);
+			if (now >= 0 && now != target.tab && now != before.destinationOf(target.tag))
+			{
+				target = new Destination(now, target.originalTag, target.tag, target.captured);
+				changed = true;
+			}
+			routes.put(entry.getKey(), target);
+		}
+		return changed ? new BlueprintItemOrders(orders, null, routes) : this;
 	}
 
 	public static String occurrenceKey(BankPreviewItem item, int fallbackOccurrence)

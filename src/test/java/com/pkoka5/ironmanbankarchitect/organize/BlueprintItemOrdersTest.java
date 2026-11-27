@@ -52,8 +52,11 @@ public class BlueprintItemOrdersTest
 		assertEquals(Collections.singletonList(4151), ids(moved, plan.destinationOf("gear")));
 		assertEquals(1, moved.getCategories().get(target).getItems().get(0).getBlueprintOccurrence());
 		assertEquals("tools", moved.getCategories().get(target).getItems().get(0).getLayoutTagKey());
-		assertEquals(original.toPreviewText(), weaponPreview(plan, orders.resetTab(target),
-			CategoryOverrideSource.NONE).toPreviewText());
+		// Issue #51: resetting the tab's order keeps the item's chosen category and tab.
+		BankOrganizationPreview reset = weaponPreview(plan, orders.resetTab(target, plan), CategoryOverrideSource.NONE);
+		assertEquals(Collections.singletonList(4151), ids(reset, target));
+		assertEquals("tools", reset.getCategories().get(target).getItems().get(0).getLayoutTagKey());
+		assertEquals(original.getPlannedItemCount(), reset.getPlannedItemCount());
 		BankLayoutPlan changedPlan = plan.withTagAt("tools", 9);
 		assertTrue(ids(weaponPreview(changedPlan, orders, CategoryOverrideSource.NONE), target).isEmpty());
 	}

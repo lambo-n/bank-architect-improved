@@ -536,6 +536,30 @@ public class CustomPresetsTest
 			}
 	}
 
+	/** Issue #56: moving a category in Tab Layout must carry its saved item routes, or the category splits. */
+	@Test public void movingACategoryCarriesItsSavedItemRoutesToTheNewTab() throws Exception
+	{
+		for (String base : Arrays.asList("Ironman", "Main"))
+		{
+			Fixture fixture = new Fixture(new LinkedHashMap<>());
+			fixture.model.selectPresetChoice(base);
+			BankLayoutPlan plan = fixture.model.plan();
+			fixture.model.saveProfile("Personal", plan);
+			int currency = plan.destinationOf("currency"), gear = plan.destinationOf("gear");
+			int target = currency == 8 || gear == 8 ? (currency == 7 || gear == 7 ? 6 : 7) : 8;
+			fixture.storeOrders("v2|" + currency + ":995|c:995#0:" + currency + ":currency:currency"
+				+ "|c:4151#0:" + gear + ":gear:gear|r:2347#0:" + gear + ":tools:gear");
+			fixture.model.save(fixture.model.plan().withTagAt("currency", target));
+			BlueprintItemOrders stored = fixture.model.options().itemOrders();
+			assertEquals(target, fixture.model.plan().destinationOf("currency"));
+			assertEquals(target, stored.destinations().get("995#0").tab);
+			assertEquals(gear, stored.destinations().get("4151#0").tab);
+			assertEquals(gear, stored.destinations().get("2347#0").tab);
+			Fixture restarted = new Fixture(fixture.values);
+			assertEquals(stored.serialize(), restarted.model.options().itemOrders().serialize());
+		}
+	}
+
 	private static void assertMovedPlan(BankLayoutPlan before, BankLayoutPlan after, int from, int to)
 	{
 		for (int original = 0; original < BankLayoutPlan.DESTINATION_COUNT; original++)

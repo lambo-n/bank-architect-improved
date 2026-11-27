@@ -147,12 +147,12 @@ public class BankBlueprintCaptureTest
 		BankOrganizationPreview automatic = automatic(item(995, "currency"), item(4151, "gear"), item(2347, "tools"));
 		BlueprintItemOrders captured = BlueprintItemOrders.capture(
 			physical(new int[]{2347}, new int[]{4151, 995}), automatic, BlueprintItemOrders.EMPTY);
-		BlueprintItemOrders reset = BlueprintItemOrders.parse(captured.resetTab(1).serialize());
+		BlueprintItemOrders reset = BlueprintItemOrders.parse(captured.resetTab(1, PLAN).serialize());
 		assertFalse(reset.hasTab(1));
 		assertTrue(reset.isCaptured());
 		assertEquals(1, reset.destinations().size());
 		assertPhysicalBank(physical(new int[]{2347, 995}, new int[]{4151}), reset.apply(automatic, PLAN));
-		BlueprintItemOrders allReset = reset.resetTab(0);
+		BlueprintItemOrders allReset = reset.resetTab(0, PLAN);
 		assertFalse(allReset.isCaptured());
 		assertEquals("", allReset.serialize());
 		assertSame(automatic, allReset.apply(automatic, PLAN));
@@ -203,7 +203,7 @@ public class BankBlueprintCaptureTest
 		profiles = BlueprintOrderProfiles.parse(profiles.serialize());
 		assertPhysicalBank(personal, profiles.forProfile("Personal").apply(automatic, PLAN));
 		assertPhysicalBank(bossing, profiles.forProfile("Bossing").apply(automatic, PLAN));
-		profiles.put("Personal", profiles.forProfile("Personal").resetTab(0));
+		profiles.put("Personal", profiles.forProfile("Personal").resetTab(0, PLAN));
 		assertPhysicalBank(bossing, profiles.forProfile("Bossing").apply(automatic, PLAN));
 		assertFalse(profiles.forProfile("Unrelated").isCaptured());
 		assertSame(automatic, profiles.forProfile("Unrelated").apply(automatic, PLAN));
