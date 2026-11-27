@@ -276,7 +276,7 @@ final class BlueprintEditorPanel extends JPanel
 			|| tag.equals(draft.items().get(selectedItem).getLayoutTagKey())) return;
 		draft.moveAcross(editedTab, selectedItem, target, draft.itemCount(target), tag);
 		selectedItem = -1;
-		tabs.setSelectedIndex(target);
+		// Stay on the tab being edited so several items can be reassigned in a row.
 		renderDraft();
 	}
 
@@ -443,7 +443,6 @@ final class BlueprintEditorPanel extends JPanel
 										JOptionPane.QUESTION_MESSAGE, null, tags.toArray(), tags.get(0));
 								if (tag != null) {
 									draft.moveAcross(editedTab, dragSource, dropTab, draft.itemCount(dropTab), tag);
-									tabs.setSelectedIndex(dropTab);
 								}
 							} else draft.move(dragSource, boundary);
 						}

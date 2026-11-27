@@ -404,13 +404,14 @@ public class BlueprintEditorPanelTest
 			JLabel source = (JLabel) find(panel, "995");
 			java.awt.Rectangle targetHeader = tabs.getBoundsAt(1);
 			dragTo(source, SwingUtilities.convertPoint(tabs, new Point(targetHeader.x + 5, targetHeader.y + 5), source));
-			assertEquals(1, tabs.getSelectedIndex());
+			assertEquals("Issue #52: moving an item away keeps the edited tab open", 0, tabs.getSelectedIndex());
 			assertEquals(Arrays.asList(13204, -1), ids(capture.items(0)));
 			assertEquals(Arrays.asList(4151, -1, 995), ids(capture.items(1)));
 			BankOrganizationPreview transferred = capture.snapshot;
 			assertThrows(UnsupportedOperationException.class, () -> transferred.getCategories().clear());
 			assertThrows(UnsupportedOperationException.class, () -> transferred.getCategories().get(1).getItems().clear());
 			panel.publishBankPreview();
+			tabs.setSelectedIndex(1);
 			assertEquals(1, tabs.getSelectedIndex());
 			clickCell((JLabel) find((Container) tabs.getSelectedComponent(), "4151"));
 			clickCell((JLabel) find((Container) tabs.getSelectedComponent(), "995"));
@@ -494,6 +495,8 @@ public class BlueprintEditorPanelTest
 			panel.beginEdit();
 			click(panel, "13204");
 			panel.assignSelectedCategory("potions");
+			assertEquals("Issue #52: assigning a category keeps the edited tab open",
+				0, ((javax.swing.JTabbedPane) panel.getComponent(0)).getSelectedIndex());
 			panel.saveDraft();
 			assertEquals("potions", model.routes.get("13204#0").tag);
 			assertEquals(model.plan().destinationOf("potions"), model.routes.get("13204#0").tab);
@@ -687,7 +690,7 @@ public class BlueprintEditorPanelTest
 			java.awt.Rectangle bounds = tabs.getBoundsAt(1);
 			Point point = SwingUtilities.convertPoint(tabs, new Point(bounds.x + 5, bounds.y + 5), source);
 			dragTo(source, point);
-			assertEquals(1, tabs.getSelectedIndex());
+			assertEquals("Issue #52: the edited tab stays selected", 0, tabs.getSelectedIndex());
 			assertEquals(0, model.saves);
 			panel.saveDraft();
 			assertEquals(Arrays.asList(4151, 995), model.orders.get(1));
