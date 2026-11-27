@@ -123,11 +123,18 @@ public final class BankAnalysis implements AutoCloseable
 	private synchronized CategoryOverrideSource retainedCategories(BankAnalysisRequest request)
 	{
 		Map<Integer, String> retained = new HashMap<>(request.sameLayoutContext(successfulRequest, bankPreset)
-			&& request.bankSnapshot().getItems().stream().anyMatch(item -> item.isPlaceholder())
 			? establishedAlch : Collections.emptyMap());
-		retained.keySet().removeIf(id -> BankOrganizationPreviewBuilder.needsScurriusMace(id, request.bankSnapshot())
-			|| request.bankSnapshot().getTotalQuantity(id) > 0
-			&& request.bankSnapshot().getTotalQuantity(id) != successfulRequest.bankSnapshot().getTotalQuantity(id));
+		boolean placeholders = request.bankSnapshot().getItems().stream().anyMatch(item -> item.isPlaceholder());
+		retained.keySet().removeIf(id -> {
+			int now = request.bankSnapshot().getTotalQuantity(id);
+			int before = successfulRequest.bankSnapshot().getTotalQuantity(id);
+			// Issue #48: withdrawing copies to alch them must not send the rest of the stack back to
+			// Combat, with or without placeholders. The last single copy, deposits and other changes
+			// still re-evaluate (a lone copy may be the one the player keeps to wear).
+			boolean drawnDown = now > 1 && now < before;
+			return BankOrganizationPreviewBuilder.needsScurriusMace(id, request.bankSnapshot())
+				|| !drawnDown && (!placeholders || now > 0 && now != before);
+		});
 		return new CategoryOverrideSource()
 		{
 			@Override public Optional<String> categoryKeyFor(int id)
