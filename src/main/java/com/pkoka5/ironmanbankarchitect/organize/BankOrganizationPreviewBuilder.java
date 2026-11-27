@@ -1113,6 +1113,21 @@ public final class BankOrganizationPreviewBuilder
 				(GearItemSorter.isAmmo(item, gearStats) ? ammo : equipment).add(item);
 			ammo = GearItemSorter.dense(ammo, gearStats);
 			List<BankPreviewItem> planned = new ArrayList<>();
+			if (options.gearLayout() == GearLayout.GRID_SETS_WEAPONS)
+			{
+				Map<Integer, Integer> slots = new HashMap<>();
+				List<BankPreviewItem> armour = new ArrayList<>(), weapons = new ArrayList<>();
+				for (BankPreviewItem item : GearItemSorter.bySet(equipment, gearStats))
+				{
+					int slot = GearItemSorter.slotRankOf(item, gearStats);
+					slots.put(item.getItemId(), slot);
+					(slot >= 8 && slot <= 10 || "weapon".equals(item.getSubcategory()) ? weapons : armour).add(item);
+				}
+				planned.addAll(setColumns(armour, 0, slots));
+				planned.addAll(weapons);
+				planned.addAll(ammo);
+				return planned;
+			}
 			List<BankPreviewItem> tail = equipment;
 			if (options.gearLayout() != GearLayout.GRID_SETS && options.fillGearRows())
 			{

@@ -19,6 +19,11 @@ public enum GearLayout
 	 */
 	GRID_SETS("Sets together"),
 	/**
+	 * Every armour set as a vertical column regardless of style, loose armour filling the gaps,
+	 * then all weapons together underneath.
+	 */
+	GRID_SETS_WEAPONS("Sets, weapons below"),
+	/**
 	 * Each curated set as one left-to-right run in slot order, strongest set
 	 * first, loose gear and weapons flowing after like text, junk-free.
 	 */

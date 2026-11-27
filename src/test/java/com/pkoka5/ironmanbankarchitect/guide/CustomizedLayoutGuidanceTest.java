@@ -73,7 +73,7 @@ public class CustomizedLayoutGuidanceTest
 			assertFalse(context, TabRouteAdvisor.assess(missing, plan, new int[9]).getMove().isPresent());
 			combinations++;
 		}
-		assertEquals(48, combinations);
+		assertEquals(GearLayout.values().length * PotionDoseOrder.values().length * TabOrder.values().length * 4, combinations);
 	}
 
 	private static void verifySorting(BankTabPlan plan, RearrangeMode mode, String context)
