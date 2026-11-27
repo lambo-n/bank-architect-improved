@@ -42,6 +42,23 @@ public class BlueprintEditorPanelTest
 			}
 		});
 	}
+	@Test public void aRefreshThatBrieflyHasNoAnalysisKeepsTheViewedTab() throws Exception
+	{
+		SwingUtilities.invokeAndWait(() -> {
+			List<BankCategoryPreview> categories=new ArrayList<>();
+			for (int i=0;i<10;i++) categories.add(new BankCategoryPreview(BankPresets.IRONMAN.getCategories().get(i),
+				Arrays.asList(new BankPreviewItem(1000+i,"Item "+i,1))));
+			BlueprintEditorPanel view=new BlueprintEditorPanel(new Model(),item -> new JLabel(Integer.toString(item.getItemId())),ignored->{});
+			javax.swing.JTabbedPane tabs=(javax.swing.JTabbedPane)view.getComponent(0);
+			view.setPreview(new BankOrganizationPreview(BankPresets.IRONMAN,categories));
+			tabs.setSelectedIndex(6);
+			// Re-analysis after a save first publishes "running", which has no preview.
+			view.setPreview(null);
+			view.setPreview(new BankOrganizationPreview(BankPresets.IRONMAN,categories));
+			assertEquals("Reset tab order on tab 6 must not jump to Main", 6, tabs.getSelectedIndex());
+		});
+	}
+
 	@Test public void proposalViewerHasNoActionsAndCannotPublishOrSaveTheActiveBankPreview() throws Exception
 	{
 		SwingUtilities.invokeAndWait(() -> {

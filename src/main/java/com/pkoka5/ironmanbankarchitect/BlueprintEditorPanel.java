@@ -51,6 +51,8 @@ final class BlueprintEditorPanel extends JPanel
 	private int dragSource = -1;
 	private int boundary = -1;
 	private int dropTab = -1;
+	/** The tab being viewed, kept while a refresh briefly has no preview to show. */
+	private int shownTab;
 
 	BlueprintEditorPanel(BankLayoutModel model, Function<BankPreviewItem, JLabel> renderer,
 		Consumer<Boolean> editingChanged)
@@ -358,7 +360,8 @@ final class BlueprintEditorPanel extends JPanel
 
 	private void renderTabs()
 	{
-		int selected = Math.max(0, tabs.getSelectedIndex());
+		int selected = tabs.getTabCount() > 0 ? Math.max(0, tabs.getSelectedIndex()) : shownTab;
+		shownTab = selected;
 		tabs.removeAll();
 		if (latest == null) return;
 		for (int i = 0; i < latest.getCategories().size(); i++)
