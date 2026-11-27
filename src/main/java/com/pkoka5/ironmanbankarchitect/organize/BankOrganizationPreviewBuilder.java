@@ -143,7 +143,7 @@ public final class BankOrganizationPreviewBuilder
 			int itemId = bankItem.getItemId();
 			recorded.add(itemId);
 			if (!bankItem.isPlaceholder()) realOwned.add(itemId);
-			BankTag choice = overrideTag(overrides, itemId);
+			BankTag choice = overrideTag(overrides, itemId, plan);
 			BankCategory legacyChoice = overriddenCategory(preset, overrides, itemId);
 			if (choice != null) choices.put(itemId, choice.getKey());
 			else if (legacyChoice != null) choices.put(itemId, legacyChoice.getKey());
@@ -242,12 +242,14 @@ public final class BankOrganizationPreviewBuilder
 			// automatic rule, including the quick-tool and alch overrides above.
 			// A correction names a tag, which settles the category too; one that
 			// still names a category is read the way it always was.
-			BankTag pinnedTag = overrideTag(overrides, catalogItem.getItemId());
+			BankTag pinnedTag = overrideTag(overrides, catalogItem.getItemId(), plan);
 			if (pinnedTag != null && BankTags.isOptional(pinnedTag.getKey())
 				&& (plan == null || plan.destinationOf(pinnedTag.getKey()) < 0)) pinnedTag = BankTags.byKey("gear");
 			if (pinnedTag != null)
 			{
-				category = preset.getCategory(pinnedTag.getCategoryKey());
+				// A player's own category sorts on its own; it has no bundled rules to borrow.
+				category = BankTags.isCustom(pinnedTag.getKey()) ? new BankCategory(pinnedTag.getKey(), pinnedTag.getName())
+					: preset.getCategory(pinnedTag.getCategoryKey());
 				reason = overrides.isPersonalChoice(catalogItem.getItemId()) ? "Your category choice." : "Preserved previous Alch decision.";
 			}
 			else
@@ -296,6 +298,12 @@ public final class BankOrganizationPreviewBuilder
 						? BankTags.byKey("teleports")
 					: partDoseAsPotion && "potions-food".equals(category.getKey()) ? BankTags.byKey("potions")
 					: BankTags.tagFor(category.getKey(), catalogItem.getSubcategory());
+				if (plan.isDeleted(tag.getKey()))
+				{
+					tag = BankTags.byKey(BankLayoutPlan.FALLBACK_TAG_KEY);
+					category = preset.getCategory(tag.getCategoryKey());
+					reason += " Its category was deleted.";
+				}
 				routedTag = tag;
 				if (!bankItem.isPlaceholder())
 				{
@@ -389,7 +397,7 @@ public final class BankOrganizationPreviewBuilder
 
 		for (String tagKey : plan.getTagKeys(destination))
 		{
-			BankTag tag = BankTags.isKnown(tagKey) ? BankTags.byKey(tagKey) : null;
+			BankTag tag = plan.tag(tagKey);
 			if (tag == null)
 			{
 				continue;
@@ -492,11 +500,14 @@ public final class BankOrganizationPreviewBuilder
 	 * still resolve, through {@link #overriddenCategory}, to that category with
 	 * the tag worked out from the item's own subcategory as before.</p>
 	 */
-	private static BankTag overrideTag(CategoryOverrideSource overrides, int itemId)
+	private static BankTag overrideTag(CategoryOverrideSource overrides, int itemId, BankLayoutPlan plan)
 	{
 		Optional<String> key = overrides.categoryKeyFor(itemId);
-		return key.isPresent() && BankTags.isKnown(key.get())
-			? BankTags.byKey(key.get()) : null;
+		if (!key.isPresent()) return null;
+		// Corrections are kept when a category is deleted, so restoring it brings its items back.
+		if (plan != null && plan.isDeleted(key.get())) return BankTags.byKey(BankLayoutPlan.FALLBACK_TAG_KEY);
+		if (BankTags.isCustom(key.get())) return plan == null ? null : plan.tag(key.get());
+		return BankTags.isKnown(key.get()) ? BankTags.byKey(key.get()) : null;
 	}
 
 	private static BankCategory overriddenCategory(BankPreset preset,

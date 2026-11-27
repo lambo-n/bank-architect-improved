@@ -386,7 +386,16 @@ public final class BlueprintItemOrders
 				Destination target = destinations.get(occurrenceKey(identified, occurrence));
 				boolean savedTagApplies = target != null && (BankTags.sameOriginalTag(target.originalTag,item.getLayoutTagKey())
 					|| retainSavedDestination.test(item.getItemId(), target));
-				if (target != null && target.tab < routed.size()
+				int cleanup = plan == null ? -1 : plan.destinationOf(BankLayoutPlan.FALLBACK_TAG_KEY);
+				if (target != null && cleanup >= 0 && cleanup < routed.size() && plan.isDeleted(target.tag)
+					&& (target.captured || savedTagApplies))
+				{
+					routed.get(cleanup).add(identified.withLayoutTag(BankLayoutPlan.FALLBACK_TAG_KEY)
+						.withPlacementReason("Its category was deleted."));
+					modified.add(tab);
+					modified.add(cleanup);
+				}
+				else if (target != null && target.tab < routed.size()
 					&& (target.captured || savedTagApplies
 						&& plan != null && plan.destinationOf(target.tag) == target.tab))
 				{

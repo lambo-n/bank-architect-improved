@@ -22,10 +22,17 @@ public final class BankLayoutPlan
 	private static final String LEGACY_SEPARATOR = ",";
 	private static final String KEEP_ORDER = "~keep";
 	private static final String AMMO_TAG = "~ammo-tag", AMMO_DROPS = "~ammo-drops";
+	// Sections after the ten destinations; older versions read only the first ten parts.
+	private static final String CUSTOM_SECTION = "~custom", DELETED_SECTION = "~deleted";
+	public static final int MAX_CATEGORY_NAME = 32;
 
 	private final List<List<String>> destinations;
 	private final int currentOrder;
 	private final Boolean ammoUsesAssignedTag;
+	/** Player-created categories by key, in creation order. */
+	private final Map<String, String> custom;
+	/** Deleted bundled categories, plus retired custom keys so their items keep going to cleanup. */
+	private final Set<String> deleted;
 
 	private BankLayoutPlan(List<List<String>> destinations)
 	{
@@ -39,6 +46,12 @@ public final class BankLayoutPlan
 
 	private BankLayoutPlan(List<List<String>> destinations, int currentOrder, Boolean ammoUsesAssignedTag)
 	{
+		this(destinations, currentOrder, ammoUsesAssignedTag, Collections.emptyMap(), Collections.emptySet());
+	}
+
+	private BankLayoutPlan(List<List<String>> destinations, int currentOrder, Boolean ammoUsesAssignedTag,
+		Map<String, String> custom, Set<String> deleted)
+	{
 		List<List<String>> copy = new ArrayList<>(destinations.size());
 		for (List<String> destination : destinations)
 		{
@@ -48,6 +61,112 @@ public final class BankLayoutPlan
 		this.destinations = Collections.unmodifiableList(copy);
 		this.currentOrder = currentOrder;
 		this.ammoUsesAssignedTag = ammoUsesAssignedTag;
+		this.custom = Collections.unmodifiableMap(new LinkedHashMap<>(custom));
+		this.deleted = Collections.unmodifiableSet(new LinkedHashSet<>(deleted));
+	}
+
+	/** The same categories with other placements. */
+	private BankLayoutPlan with(List<List<String>> destinations, int currentOrder, Boolean ammoUsesAssignedTag)
+	{
+		return new BankLayoutPlan(destinations, currentOrder, ammoUsesAssignedTag, custom, deleted);
+	}
+
+	/** Every category this plan offers: bundled ones not deleted, then the player's own. */
+	public List<BankTag> tags()
+	{
+		List<BankTag> tags = new ArrayList<>();
+		for (BankTag tag : BankTags.all()) if (!deleted.contains(tag.getKey())) tags.add(tag);
+		custom.forEach((key, name) -> tags.add(new BankTag(key, name, key)));
+		return tags;
+	}
+
+	/** A live category of this plan, or null when the key is deleted or unknown. */
+	public BankTag tag(String tagKey)
+	{
+		if (custom.containsKey(tagKey)) return new BankTag(tagKey, custom.get(tagKey), tagKey);
+		return BankTags.isKnown(tagKey) && !deleted.contains(tagKey) ? BankTags.byKey(tagKey) : null;
+	}
+
+	public boolean isDeleted(String tagKey) { return deleted.contains(tagKey); }
+
+	/** Deleted bundled categories, which can be restored. */
+	public List<BankTag> deletedTags()
+	{
+		List<BankTag> tags = new ArrayList<>();
+		for (BankTag tag : BankTags.all()) if (deleted.contains(tag.getKey())) tags.add(tag);
+		return tags;
+	}
+
+	public BankLayoutPlan withCustomTag(String name, int destinationIndex)
+	{
+		requireDestinationIndex(destinationIndex);
+		String clean = validName(name, null);
+		int number = 1;
+		while (custom.containsKey("custom-" + number) || deleted.contains("custom-" + number)) number++;
+		String key = "custom-" + number;
+		if (!BankTags.isCustom(key)) throw new IllegalArgumentException("Too many custom categories.");
+		Map<String, String> created = new LinkedHashMap<>(custom);
+		created.put(key, clean);
+		List<List<String>> updated = mutableCopy();
+		updated.get(destinationIndex).add(key);
+		return new BankLayoutPlan(updated, currentOrder, ammoUsesAssignedTag, created, deleted);
+	}
+
+	public BankLayoutPlan withTagRenamed(String tagKey, String name)
+	{
+		if (!custom.containsKey(tagKey)) throw new IllegalArgumentException("Only your own categories can be renamed.");
+		String clean = validName(name, tagKey);
+		if (clean.equals(custom.get(tagKey))) return this;
+		Map<String, String> renamed = new LinkedHashMap<>(custom);
+		renamed.put(tagKey, clean);
+		return new BankLayoutPlan(destinations, currentOrder, ammoUsesAssignedTag, renamed, deleted);
+	}
+
+	/** Removes a category; the blueprint sends everything that would have been in it to cleanup. */
+	public BankLayoutPlan withTagDeleted(String tagKey)
+	{
+		if (FALLBACK_TAG_KEY.equals(tagKey) || BankTags.isOptional(tagKey) || tag(tagKey) == null)
+			throw new IllegalArgumentException("This category cannot be deleted: " + tagKey);
+		List<List<String>> updated = mutableCopy();
+		for (List<String> destination : updated) destination.remove(tagKey);
+		Map<String, String> remaining = new LinkedHashMap<>(custom);
+		remaining.remove(tagKey);
+		Set<String> removed = new LinkedHashSet<>(deleted);
+		removed.add(tagKey);
+		return new BankLayoutPlan(updated, currentOrder, "ammunition".equals(tagKey) ? null : ammoUsesAssignedTag, remaining, removed);
+	}
+
+	public BankLayoutPlan withTagRestored(String tagKey, int destinationIndex)
+	{
+		requireDestinationIndex(destinationIndex);
+		if (!deleted.contains(tagKey) || !BankTags.isKnown(tagKey)) throw new IllegalArgumentException("Not a deleted category: " + tagKey);
+		Set<String> restored = new LinkedHashSet<>(deleted);
+		restored.remove(tagKey);
+		List<List<String>> updated = mutableCopy();
+		updated.get(destinationIndex).add(tagKey);
+		return new BankLayoutPlan(updated, currentOrder, ammoUsesAssignedTag, custom, restored);
+	}
+
+	/** The preset's placement with every bundled category back; the player's own join the cleanup tab. */
+	public BankLayoutPlan withDefaultPlacement(BankPreset preset)
+	{
+		Set<String> retired = new LinkedHashSet<>();
+		for (String key : deleted) if (BankTags.isCustom(key)) retired.add(key);
+		return new BankLayoutPlan(defaultFor(preset).destinations, 0, null, custom, retired).completedFor(preset);
+	}
+
+	private String validName(String name, String ownKey)
+	{
+		String clean = name == null ? "" : name.trim().replaceAll("\\s+", " ");
+		if (clean.isEmpty()) throw new IllegalArgumentException("Enter a name for the category.");
+		if (clean.length() > MAX_CATEGORY_NAME)
+			throw new IllegalArgumentException("Use at most " + MAX_CATEGORY_NAME + " characters.");
+		List<BankTag> taken = tags();
+		taken.addAll(deletedTags());
+		for (BankTag tag : taken)
+			if (!tag.getKey().equals(ownKey) && tag.getName().equalsIgnoreCase(clean))
+				throw new IllegalArgumentException("A category called " + tag.getName() + " already exists.");
+		return clean;
 	}
 
 	public boolean keepsCurrentOrder(int destinationIndex)
@@ -62,7 +181,7 @@ public final class BankLayoutPlan
 	{
 		requireDestinationIndex(destinationIndex);
 		int changed = keep ? currentOrder | (1 << destinationIndex) : currentOrder & ~(1 << destinationIndex);
-		return changed == currentOrder ? this : new BankLayoutPlan(destinations, changed, ammoUsesAssignedTag);
+		return changed == currentOrder ? this : with(destinations, changed, ammoUsesAssignedTag);
 	}
 
 	/** Old plans retain their numeric rule; whole-tab moves freeze the existing choice. */
@@ -98,7 +217,7 @@ public final class BankLayoutPlan
 			moved.set(target, destinations.get(index));
 			if (keepsCurrentOrder(index)) keep |= 1 << target;
 		}
-		return new BankLayoutPlan(moved, keep, ammoUsesAssignedTag(preset));
+		return with(moved, keep, ammoUsesAssignedTag(preset));
 	}
 
 	/**
@@ -191,7 +310,7 @@ public final class BankLayoutPlan
 			destination.remove(tagKey);
 		}
 		updated.get(destinationIndex).add(tagKey);
-		return new BankLayoutPlan(updated, currentOrder, "ammunition".equals(tagKey) ? null : ammoUsesAssignedTag);
+		return with(updated, currentOrder, "ammunition".equals(tagKey) ? null : ammoUsesAssignedTag);
 	}
 
 	public BankLayoutPlan withoutOptionalTag(String tagKey)
@@ -200,7 +319,7 @@ public final class BankLayoutPlan
 		if (destinationOf(tagKey) < 0) return this;
 		List<List<String>> updated = mutableCopy();
 		for (List<String> destination : updated) destination.remove(tagKey);
-		return new BankLayoutPlan(updated, currentOrder, ammoUsesAssignedTag);
+		return with(updated, currentOrder, ammoUsesAssignedTag);
 	}
 
 	/**
@@ -230,13 +349,14 @@ public final class BankLayoutPlan
 
 		destination.remove(from);
 		destination.add(to, tagKey);
-		return new BankLayoutPlan(updated, currentOrder, ammoUsesAssignedTag);
+		return with(updated, currentOrder, ammoUsesAssignedTag);
 	}
 
 	/** True when this plan is the preset's own arrangement. */
 	public boolean isDefault(BankPreset preset)
 	{
-		return currentOrder == 0 && destinations.equals(defaultFor(preset).destinations) && !ammoUsesAssignedTag(preset);
+		return currentOrder == 0 && custom.isEmpty() && deleted.isEmpty()
+			&& destinations.equals(defaultFor(preset).destinations) && !ammoUsesAssignedTag(preset);
 	}
 
 	/**
@@ -257,8 +377,8 @@ public final class BankLayoutPlan
 			placed.addAll(destination);
 		}
 
-		List<List<String>> completed = withRemainder(preset, mutableCopy(), placed);
-		return completed.equals(destinations) ? this : new BankLayoutPlan(completed, currentOrder, ammoUsesAssignedTag);
+		List<List<String>> completed = withRemainder(preset, mutableCopy(), placed, custom.keySet(), deleted);
+		return completed.equals(destinations) ? this : with(completed, currentOrder, ammoUsesAssignedTag);
 	}
 
 	public String serialize()
@@ -279,6 +399,15 @@ public final class BankLayoutPlan
 			if (keepsCurrentOrder(destinationIndex)) destination.add(0, KEEP_ORDER);
 			builder.append(String.join(TAG_SEPARATOR, destination));
 		}
+		if (!custom.isEmpty())
+		{
+			// Names are Base64 so no profile, share-code or plan separator can appear in them.
+			builder.append(DESTINATION_SEPARATOR).append(CUSTOM_SECTION);
+			custom.forEach((key, name) -> builder.append(TAG_SEPARATOR).append(key).append(TAG_SEPARATOR)
+				.append(Base64.getUrlEncoder().withoutPadding().encodeToString(name.getBytes(java.nio.charset.StandardCharsets.UTF_8))));
+		}
+		if (!deleted.isEmpty()) builder.append(DESTINATION_SEPARATOR).append(DELETED_SECTION)
+			.append(TAG_SEPARATOR).append(String.join(TAG_SEPARATOR, deleted));
 
 		return builder.toString();
 	}
@@ -291,6 +420,23 @@ public final class BankLayoutPlan
 		Boolean ammoUsesAssignedTag = null;
 
 		String[] parts = serialized.split("\\" + DESTINATION_SEPARATOR, -1);
+		Map<String, String> custom = new LinkedHashMap<>();
+		Set<String> deleted = new LinkedHashSet<>();
+		for (int index = DESTINATION_COUNT; index < parts.length; index++)
+		{
+			String[] fields = parts[index].split("\\" + TAG_SEPARATOR);
+			if (CUSTOM_SECTION.equals(fields[0]))
+				for (int field = 1; field + 1 < fields.length; field += 2)
+				{
+					String name = decodeName(fields[field + 1]);
+					if (BankTags.isCustom(fields[field]) && name != null) custom.put(fields[field], name);
+				}
+			else if (DELETED_SECTION.equals(fields[0]))
+				for (int field = 1; field < fields.length; field++)
+					if ((BankTags.isKnown(fields[field]) || BankTags.isCustom(fields[field]))
+						&& !FALLBACK_TAG_KEY.equals(fields[field]) && !BankTags.isOptional(fields[field])) deleted.add(fields[field]);
+		}
+		custom.keySet().removeAll(deleted);
 		for (int index = 0; index < parts.length && index < DESTINATION_COUNT; index++)
 		{
 			for (String key : parts[index].split("\\" + TAG_SEPARATOR))
@@ -301,9 +447,9 @@ public final class BankLayoutPlan
 					continue;
 				}
 				if (KEEP_ORDER.equals(key.trim())) currentOrder |= 1 << index;
-				for (String tagKey : tagKeysFor(key.trim()))
+				for (String tagKey : custom.containsKey(key.trim()) ? Collections.singletonList(key.trim()) : tagKeysFor(key.trim()))
 				{
-					if (placed.add(tagKey))
+					if (!deleted.contains(tagKey) && placed.add(tagKey))
 					{
 						destinations.get(index).add(tagKey);
 					}
@@ -311,7 +457,21 @@ public final class BankLayoutPlan
 			}
 		}
 
-		return new BankLayoutPlan(withRemainder(preset, destinations, placed), currentOrder, ammoUsesAssignedTag);
+		return new BankLayoutPlan(withRemainder(preset, destinations, placed, custom.keySet(), deleted),
+			currentOrder, ammoUsesAssignedTag, custom, deleted);
+	}
+
+	private static String decodeName(String encoded)
+	{
+		try
+		{
+			String name = new String(Base64.getUrlDecoder().decode(encoded), java.nio.charset.StandardCharsets.UTF_8).trim();
+			return name.isEmpty() || name.length() > MAX_CATEGORY_NAME ? null : name;
+		}
+		catch (IllegalArgumentException damaged)
+		{
+			return null;
+		}
 	}
 
 	/**
@@ -345,7 +505,7 @@ public final class BankLayoutPlan
 			}
 		}
 
-		return new BankLayoutPlan(withRemainder(preset, destinations, placed));
+		return new BankLayoutPlan(withRemainder(preset, destinations, placed, Collections.emptySet(), Collections.emptySet()));
 	}
 
 	/**
@@ -382,10 +542,10 @@ public final class BankLayoutPlan
 	 * unplaced and so cannot point anywhere.
 	 */
 	private static List<List<String>> withRemainder(BankPreset preset,
-		List<List<String>> destinations, Set<String> placed)
+		List<List<String>> destinations, Set<String> placed, Collection<String> custom, Set<String> deleted)
 	{
 		// New groups inherit the existing loot destination without moving saved choices.
-		for (String added : new String[]{"loot-ammunition","alch"}) if (!placed.contains(added))
+		for (String added : new String[]{"loot-ammunition","alch"}) if (!placed.contains(added) && !deleted.contains(added))
 			for (List<String> destination : destinations)
 				if (destination.contains("boss-loot"))
 				{
@@ -398,12 +558,13 @@ public final class BankLayoutPlan
 		{
 			for (BankTag tag : BankTags.forCategory(category.getKey()))
 			{
-				if (!placed.contains(tag.getKey()))
+				if (!placed.contains(tag.getKey()) && !deleted.contains(tag.getKey()))
 				{
 					remainder.add(tag.getKey());
 				}
 			}
 		}
+		for (String key : custom) if (!placed.contains(key)) remainder.add(key);
 		if (remainder.isEmpty())
 		{
 			return destinations;

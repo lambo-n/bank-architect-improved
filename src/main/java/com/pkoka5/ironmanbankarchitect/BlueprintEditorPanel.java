@@ -131,14 +131,16 @@ final class BlueprintEditorPanel extends JPanel
 			"Keep your bank open. Save all current tabs and item positions as a new active layout.",
 			BankLayoutProfiles.freeName("My bank", model.profileNames()))));
 		assign.addActionListener(event -> {
-			String[] names = BankTags.all().stream()
-				.filter(tag -> model.plan().destinationOf(tag.getKey()) >= 0)
-				.map(tag -> tag.getName()).toArray(String[]::new);
+			BankLayoutPlan plan = model.plan();
+			List<BankTag> offered = new ArrayList<>();
+			for (BankTag tag : plan.tags()) if (plan.destinationOf(tag.getKey()) >= 0) offered.add(tag);
+			String[] names = offered.stream().map(BankTag::getName).toArray(String[]::new);
+			BankTag current = plan.tag(draft.items().get(multiSelection.isEmpty() ? selectedItem : multiSelection.first()).getLayoutTagKey());
 			String chosen = (String) JOptionPane.showInputDialog(this,
 				"Choose a category for the selected item. Save to keep this change.", "Assign blueprint category",
 				JOptionPane.QUESTION_MESSAGE, null, names,
-				BankTags.byKey(draft.items().get(multiSelection.isEmpty() ? selectedItem : multiSelection.first()).getLayoutTagKey()).getName());
-			BankTags.all().stream()
+				current == null ? null : current.getName());
+			offered.stream()
 				.filter(tag -> tag.getName().equals(chosen)).findFirst().ifPresent(tag -> assignSelectedCategory(tag.getKey()));
 		});
 		tabs.addChangeListener(event -> {
@@ -465,12 +467,15 @@ final class BlueprintEditorPanel extends JPanel
 						boolean emptyDestination = false;
 						if (dragSource >= 0 && !saving) {
 							if (dropTab >= 0 && dropTab != editedTab) {
-								List<String> tags = model.plan().getTagKeys(dropTab);
+								BankLayoutPlan plan = model.plan();
+								List<String> tags = plan.getTagKeys(dropTab);
 								emptyDestination = tags.isEmpty();
-								String tag = tags.size() == 1 ? tags.get(0) : tags.isEmpty() ? null :
-									(String) JOptionPane.showInputDialog(BlueprintEditorPanel.this,
-										"Choose the item's destination tag", "Move blueprint item",
-										JOptionPane.QUESTION_MESSAGE, null, tags.toArray(), tags.get(0));
+								String[] names = tags.stream().map(key -> plan.tag(key) == null ? key : plan.tag(key).getName()).toArray(String[]::new);
+								Object picked = tags.size() < 2 ? null : JOptionPane.showInputDialog(BlueprintEditorPanel.this,
+									"Choose the item's destination tag", "Move blueprint item",
+									JOptionPane.QUESTION_MESSAGE, null, names, names[0]);
+								String tag = tags.size() == 1 ? tags.get(0)
+									: picked == null ? null : tags.get(Arrays.asList(names).indexOf(picked));
 								if (tag != null) {
 									draft.moveAcross(editedTab, dragSource, dropTab, draft.itemCount(dropTab), tag);
 								}

@@ -28,7 +28,8 @@ final class IronmanBankArchitectPanel extends PluginPanel
 	private static final String PREVIEW_BLOCK_HELP =
 		"Guided mode highlights one manual bank action at a time.";
 	private static final String LAYOUT_EDITOR_HELP =
-		"Each tab lists what is on it. Use its dropdown to add a category or tag, and "
+		"Each tab lists what is on it. Use its dropdown to add a category or tag, create your own "
+			+ "category, or restore a deleted one, and "
 			+ "the no-entry button to take one off. A tab left with nothing is simply not "
 			+ "created, so the main section can stay empty for dumping loot. Keeping a "
 			+ "bundle's tags on one tab keeps its layout; splitting them is allowed and "
@@ -71,6 +72,8 @@ final class IronmanBankArchitectPanel extends PluginPanel
 	private final JButton importButton;
 	private final JButton exportButton;
 	private final JButton deleteProfileButton;
+	final JButton renameCategoryButton;
+	final JButton deleteCategoryButton;
 	final JComboBox<String> presetChooser = new JComboBox<>(new String[] {"Ironman", "Main"});
 	private boolean refreshingPreset;
 	final JCheckBox alchPileBox;
@@ -187,7 +190,7 @@ final class IronmanBankArchitectPanel extends PluginPanel
 		resetLayoutButton.setFont(FontManager.getRunescapeSmallFont());
 		resetLayoutButton.setFocusPainted(false);
 		resetLayoutButton.addActionListener(event ->
-			applyLayoutPlan(BankLayoutPlan.defaultFor(bankLayoutModel.preset())));
+			applyLayoutPlan(bankLayoutModel.plan().withDefaultPlacement(bankLayoutModel.preset())));
 		resetLayoutButton.setAlignmentX(LEFT_ALIGNMENT);
 		forgetBlueprintButton = layoutActionButton("Forget kept blueprint",
 			"Remove only this profile's kept proposal; keep tab layout, corrections and saved item orders",
@@ -244,6 +247,17 @@ final class IronmanBankArchitectPanel extends PluginPanel
 		layoutEditor.add(alchModeChooser);
 		layoutEditor.add(Box.createVerticalStrut(6));
 		layoutEditor.add(layoutRows);
+		layoutEditor.add(Box.createVerticalStrut(6));
+		renameCategoryButton = layoutActionButton("Rename category", "Rename one of your own categories",
+			event -> promptRenameCategory());
+		deleteCategoryButton = layoutActionButton("Delete category",
+			"Delete a category; its items are reassigned to Storage & Cleanup", event -> promptDeleteCategory());
+		JPanel categoryActions = new JPanel(new GridLayout(1, 0, 2, 0));
+		categoryActions.setOpaque(false);
+		categoryActions.add(renameCategoryButton);
+		categoryActions.add(deleteCategoryButton);
+		sizeToSidebar(categoryActions, 22);
+		layoutEditor.add(categoryActions);
 		layoutEditor.add(Box.createVerticalStrut(6));
 		layoutEditor.add(resetLayoutButton);
 
@@ -600,7 +614,8 @@ final class IronmanBankArchitectPanel extends PluginPanel
 			}
 			for (String key : keys)
 			{
-				layoutRows.add(layoutRow(BankTags.byKey(key), destination, tagCounts));
+				BankTag tag = layoutPlan.tag(key);
+				if (tag != null) layoutRows.add(layoutRow(tag, destination, tagCounts));
 				if (key.equals(arrangeOpenTagKey))
 				{
 					addArrangeRows(key);
@@ -609,7 +624,9 @@ final class IronmanBankArchitectPanel extends PluginPanel
 			layoutRows.add(Box.createVerticalStrut(6));
 		}
 
-		resetLayoutButton.setEnabled(!layoutPlan.isDefault(bankLayoutModel.preset()));
+		resetLayoutButton.setEnabled(!layoutPlan.withDefaultPlacement(bankLayoutModel.preset()).serialize()
+			.equals(layoutPlan.serialize()));
+		renameCategoryButton.setEnabled(!customTags().isEmpty());
 		refreshProfiles();
 		refreshLayoutOptions();
 		layoutEditor.setMinimumSize(new Dimension(0, layoutEditor.getPreferredSize().height));
@@ -811,21 +828,27 @@ final class IronmanBankArchitectPanel extends PluginPanel
 		JComboBox<String> chooser = new JComboBox<>();
 		String prompt = "Add a category or tag...";
 		chooser.addItem(prompt);
-		final List<String> keys = new ArrayList<>();
-		for (BankTag tag : BankTags.all())
+		final List<Runnable> actions = new ArrayList<>();
+		for (BankTag tag : layoutPlan.tags())
 		{
 			if (layoutPlan.destinationOf(tag.getKey()) == destination)
 			{
 				continue;
 			}
-			keys.add(tag.getKey());
+			actions.add(() -> moveTagTo(tag.getKey(), destination));
 			chooser.addItem(tag.getName() + "  (" + (BankTags.isOptional(tag.getKey())
 				&& layoutPlan.destinationOf(tag.getKey()) < 0 ? "optional" : destinationName(layoutPlan.destinationOf(tag.getKey()))) + ")");
+		}
+		actions.add(() -> promptNewCategory(destination));
+		chooser.addItem("+ New category...");
+		for (BankTag tag : layoutPlan.deletedTags())
+		{
+			actions.add(() -> restoreCategory(tag.getKey(), destination));
+			chooser.addItem("Restore " + tag.getName() + "  (deleted)");
 		}
 
 		chooser.setFont(FontManager.getRunescapeSmallFont());
 		chooser.setFocusable(false);
-		chooser.setEnabled(!keys.isEmpty());
 		chooser.setToolTipText("Put a category or tag on " + destinationName(destination));
 		// Without a prototype the box asks to be as wide as its longest entry,
 		// and one long tag name would drag the whole sidebar column off screen.
@@ -835,9 +858,10 @@ final class IronmanBankArchitectPanel extends PluginPanel
 		// a row still fires and the list never looks stuck on a past choice.
 		chooser.addActionListener(event -> {
 			int index = chooser.getSelectedIndex() - 1;
-			if (index >= 0 && index < keys.size())
+			if (index >= 0 && index < actions.size())
 			{
-				moveTagTo(keys.get(index), destination);
+				actions.get(index).run();
+				chooser.setSelectedIndex(0);
 			}
 		});
 		return chooser;
@@ -903,6 +927,7 @@ final class IronmanBankArchitectPanel extends PluginPanel
 		Set<BankCategorySortMode> modes = new LinkedHashSet<>();
 		for (String key : layoutPlan.getTagKeys(destination))
 		{
+			if (BankTags.isCustom(key)) continue;
 			BankCategory category = bankLayoutModel.preset()
 				.getCategory(BankTags.byKey(key).getCategoryKey());
 			if (category != null)
@@ -1674,6 +1699,105 @@ final class IronmanBankArchitectPanel extends PluginPanel
 		if (blueprintEditor != null) blueprintEditor.setPreview(preview);
 	}
 
+	private List<BankTag> customTags()
+	{
+		List<BankTag> custom = new ArrayList<>();
+		for (BankTag tag : layoutPlan.tags()) if (BankTags.isCustom(tag.getKey())) custom.add(tag);
+		return custom;
+	}
+
+	private static String tagName(BankLayoutPlan plan, String key)
+	{
+		BankTag tag = plan == null ? null : plan.tag(key);
+		return tag != null ? tag.getName() : BankTags.byKey(key).getName();
+	}
+
+	private void promptNewCategory(int destination)
+	{
+		if (blueprintEditBlocks()) return;
+		String name = JOptionPane.showInputDialog(this, "Name for the new category on " + destinationName(destination)
+			+ ":\nAssign items to it with Assign Categories or the blueprint editor.", "New category", JOptionPane.QUESTION_MESSAGE);
+		String problem = name == null ? null : createCategory(name, destination);
+		if (problem != null) JOptionPane.showMessageDialog(this, problem, "New category", JOptionPane.WARNING_MESSAGE);
+	}
+
+	/** The reason the category was refused, or null once it is created. */
+	String createCategory(String name, int destination)
+	{
+		layoutPlan = bankLayoutModel.plan().completedFor(bankLayoutModel.preset());
+		try { applyLayoutPlan(layoutPlan.withCustomTag(name, destination)); return null; }
+		catch (IllegalArgumentException refused) { return refused.getMessage(); }
+	}
+
+	void restoreCategory(String key, int destination)
+	{
+		layoutPlan = bankLayoutModel.plan().completedFor(bankLayoutModel.preset());
+		if (layoutPlan.isDeleted(key)) applyLayoutPlan(layoutPlan.withTagRestored(key, destination));
+	}
+
+	private void promptRenameCategory()
+	{
+		if (blueprintEditBlocks()) return;
+		List<BankTag> custom = customTags();
+		if (custom.isEmpty()) return;
+		BankTag chosen = custom.size() == 1 ? custom.get(0) : chooseTag(custom, "Choose the category to rename.", "Rename category");
+		if (chosen == null) return;
+		String name = (String) JOptionPane.showInputDialog(this, "New name for " + chosen.getName() + ":",
+			"Rename category", JOptionPane.QUESTION_MESSAGE, null, null, chosen.getName());
+		String problem = name == null ? null : renameCategory(chosen.getKey(), name);
+		if (problem != null) JOptionPane.showMessageDialog(this, problem, "Rename category", JOptionPane.WARNING_MESSAGE);
+	}
+
+	String renameCategory(String key, String name)
+	{
+		layoutPlan = bankLayoutModel.plan().completedFor(bankLayoutModel.preset());
+		try { applyLayoutPlan(layoutPlan.withTagRenamed(key, name)); return null; }
+		catch (IllegalArgumentException refused) { return refused.getMessage(); }
+	}
+
+	/** Every category but Storage & Cleanup can go; optional combat styles merge back instead. */
+	List<BankTag> deletableTags()
+	{
+		List<BankTag> tags = new ArrayList<>();
+		for (BankTag tag : layoutPlan.tags())
+			if (!BankLayoutPlan.FALLBACK_TAG_KEY.equals(tag.getKey()) && !BankTags.isOptional(tag.getKey())) tags.add(tag);
+		return tags;
+	}
+
+	/** What deleting a category does to its items, shown before it happens. */
+	String deleteWarning(BankTag tag)
+	{
+		int count = renderedLayoutPreview == null ? 0 : renderedLayoutPreview.getTagCounts().getOrDefault(tag.getKey(), 0);
+		return "Delete " + tag.getName() + "?\n"
+			+ (count == 0 ? "It holds no items right now; any" : "All " + count + (count == 1 ? " item" : " items") + " in it and any")
+			+ " items added later will be reassigned to " + fallbackName() + "."
+			+ (BankTags.isCustom(tag.getKey()) ? "\nThis cannot be undone."
+				: "\nYou can restore it later from any tab's category list.");
+	}
+
+	private void promptDeleteCategory()
+	{
+		if (blueprintEditBlocks()) return;
+		BankTag chosen = chooseTag(deletableTags(), "Choose the category to delete.", "Delete category");
+		if (chosen != null && JOptionPane.showConfirmDialog(this, deleteWarning(chosen), "Delete category",
+			JOptionPane.OK_CANCEL_OPTION, JOptionPane.WARNING_MESSAGE) == JOptionPane.OK_OPTION) deleteCategory(chosen.getKey());
+	}
+
+	void deleteCategory(String key)
+	{
+		layoutPlan = bankLayoutModel.plan().completedFor(bankLayoutModel.preset());
+		if (layoutPlan.tag(key) != null && deletableTags().stream().anyMatch(tag -> tag.getKey().equals(key)))
+			applyLayoutPlan(layoutPlan.withTagDeleted(key));
+	}
+
+	private BankTag chooseTag(List<BankTag> tags, String message, String title)
+	{
+		if (tags.isEmpty()) return null;
+		String[] names = tags.stream().map(BankTag::getName).toArray(String[]::new);
+		Object chosen = JOptionPane.showInputDialog(this, message, title, JOptionPane.QUESTION_MESSAGE, null, names, names[0]);
+		return tags.stream().filter(tag -> tag.getName().equals(chosen)).findFirst().orElse(null);
+	}
+
 	/**
 	 * Layout, profile and analysis changes replace the preview an open blueprint edit was built
 	 * from, which left only Undo and Cancel usable. They wait until the edit is saved or discarded;
@@ -1717,18 +1841,20 @@ final class IronmanBankArchitectPanel extends PluginPanel
 		}
 
 		label.setText(Integer.toString(item.getItemId()));
-		label.setToolTipText(itemTooltip(item));
+		label.setToolTipText(itemTooltip(item, bankLayoutModel.plan()));
 		label.setBorder(BorderFactory.createLineBorder(SLOT_BORDER));
 		itemIconRenderer.accept(item, label);
 		return label;
 	}
 
-	static String itemTooltip(BankPreviewItem item)
+	static String itemTooltip(BankPreviewItem item) { return itemTooltip(item, null); }
+
+	static String itemTooltip(BankPreviewItem item, BankLayoutPlan plan)
 	{
 		String text = item.toCompactLabel();
 		if (!item.getPlacementReason().isEmpty()) text += "\nWhy here: " + item.getPlacementReason();
 		if (item.getLayoutTagKey() != null)
-			text += "\nPlacement: " + BankTags.byKey(item.getLayoutTagKey()).getName();
+			text += "\nPlacement: " + tagName(plan, item.getLayoutTagKey());
 		if (!item.getUsageTags().isEmpty())
 			text += "\nUses: " + String.join(", ", item.getUsageTags()).replace('-', ' ');
 		if (item.getUsageTags().stream().anyMatch(tag -> tag.startsWith("storage-option-")))

@@ -60,6 +60,8 @@ public final class BankTags
 	public static BankTag byKey(String tagKey)
 	{
 		BankTag tag = BY_KEY.get(tagKey);
+		// A player's own category is named by its plan; without one it is still a valid key.
+		if (tag == null && isCustom(tagKey)) return new BankTag(tagKey, "Custom category", tagKey);
 		if (tag == null)
 		{
 			throw new IllegalArgumentException("Unknown tag key: " + tagKey);
@@ -74,6 +76,9 @@ public final class BankTags
 	}
 
 	public static boolean isOptional(String tagKey) { return OPTIONAL_TAGS.contains(tagKey); }
+
+	/** Keys of player-created categories; their names live in the layout plan. */
+	public static boolean isCustom(String tagKey) { return tagKey != null && tagKey.matches("custom-[1-9][0-9]{0,3}"); }
 
 	/** Parent Combat records remain valid as its optional styles are enabled or merged. */
 	static boolean sameOriginalTag(String original, String current)

@@ -247,7 +247,7 @@ public final class IronmanBankArchitectPlugin extends Plugin
 		BankPreset menuPreset = activePreset();
 		String menuProfile = activeProfileName();
 		BankLayoutPlan menuPlan = activePlan();
-		List<BankTag> tags = BankTags.all();
+		List<BankTag> tags = menuPlan.tags();
 		for (int index = tags.size() - 1; index >= 0; index--)
 		{
 			BankTag tag = tags.get(index);
