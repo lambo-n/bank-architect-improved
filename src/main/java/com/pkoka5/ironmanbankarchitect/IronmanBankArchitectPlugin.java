@@ -102,6 +102,10 @@ public final class IronmanBankArchitectPlugin extends Plugin
 	private String syncingValue;
 	/** The items the latest analysis request saw; null until a bank was captured. */
 	private Map<Integer, List<Integer>> analyzedBankContents;
+	// Automatic re-analysis replaces the preview an open blueprint edit was built from, which
+	// made every deposit or withdrawal discard the draft. Bank changes wait until editing ends.
+	private volatile boolean editingBlueprint;
+	private volatile boolean deferredBankAnalysis;
 
 	@Override
 	protected void startUp()
@@ -700,6 +704,17 @@ public final class IronmanBankArchitectPlugin extends Plugin
 				saveEdits(itemOrders, destinations, false, expected, expectedContext, completed);
 			}
 
+			@Override
+			public void setEditingBlueprint(boolean editing)
+			{
+				editingBlueprint = editing;
+				if (!editing && deferredBankAnalysis) clientThread.invoke(() -> {
+					if (editingBlueprint || !deferredBankAnalysis) return;
+					deferredBankAnalysis = false;
+					analyzeBank();
+				});
+			}
+
 			private void saveEdits(Map<Integer, List<Integer>> itemOrders,
 				Map<String, BlueprintItemOrders.Destination> destinations, boolean reset,
 				BankOrganizationPreview expected, String expectedContext,
@@ -708,7 +723,9 @@ public final class IronmanBankArchitectPlugin extends Plugin
 				Map<Integer, List<Integer>> requested = new HashMap<>();
 				itemOrders.forEach((tab, ids) -> requested.put(tab, new ArrayList<>(ids)));
 				Map<String, BlueprintItemOrders.Destination> routes = new HashMap<>(destinations);
-				updateBlueprint(expected, expectedContext, completed, live -> {
+				// Edits are stored by item ID and tolerate absent or new items, so a deposit made
+				// while editing must not throw the draft away. Captures still need an unchanged bank.
+				updateBlueprint(expected, expectedContext, completed, false, live -> {
 					if (!requested.keySet().stream().allMatch(tab -> tab >= 0 && tab < expected.getCategories().size())
 						|| !routes.values().stream().allMatch(route -> activePlan().destinationOf(route.tag) == route.tab)) return false;
 					Map<Integer, Integer> before = new HashMap<>();
@@ -731,15 +748,21 @@ public final class IronmanBankArchitectPlugin extends Plugin
 			private void updateBlueprint(BankOrganizationPreview expected, String expectedContext,
 				Consumer<Boolean> completed, Function<BankSnapshot, Boolean> action)
 			{
+				updateBlueprint(expected, expectedContext, completed, true, action);
+			}
+
+			private void updateBlueprint(BankOrganizationPreview expected, String expectedContext,
+				Consumer<Boolean> completed, boolean requireUnchangedBank, Function<BankSnapshot, Boolean> action)
+			{
 				clientThread.invoke(() -> {
 					boolean success = false;
 					if (expected != null && guideController != null && guideController.organizationPreview() == expected
 						&& editingContext().equals(expectedContext) && activeOptions().itemOrders().isSupported())
 					{
 						Optional<BankSnapshot> live = BankSnapshotReader.readOpenBank(client);
-						if (live.isPresent() && live.get().contents().equals(analyzedBankContents))
+						if (!requireUnchangedBank || live.isPresent() && live.get().contents().equals(analyzedBankContents))
 						{
-							try { success = action.apply(live.get()); }
+							try { success = action.apply(live.orElse(null)); }
 							catch (IllegalArgumentException changedBank) { log.debug("Blueprint save refused", changedBank); }
 						}
 					}
@@ -999,7 +1022,8 @@ public final class IronmanBankArchitectPlugin extends Plugin
 			return;
 		}
 		controller.enableGuideAutomatically();
-		analyzeBank();
+		if (editingBlueprint) deferredBankAnalysis = true;
+		else analyzeBank();
 	}
 
 	/**
@@ -1025,7 +1049,8 @@ public final class IronmanBankArchitectPlugin extends Plugin
 		Optional<BankSnapshot> snapshot = BankSnapshotReader.readOpenBank(client);
 		if (snapshot.isPresent() && !snapshot.get().contents().equals(analyzedBankContents))
 		{
-			analyzeBank();
+			if (editingBlueprint) deferredBankAnalysis = true;
+			else analyzeBank();
 		}
 	}
 

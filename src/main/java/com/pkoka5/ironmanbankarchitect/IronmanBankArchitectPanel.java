@@ -1601,7 +1601,10 @@ final class IronmanBankArchitectPanel extends PluginPanel
 			exportBlueprintButton = new JButton("Copy Blueprint Export");
 			exportBlueprintButton.addActionListener(event -> copyBlueprintExport());
 			blueprintEditor = new BlueprintEditorPanel(bankLayoutModel, this::itemCell,
-				editing -> exportBlueprintButton.setEnabled(!editing));
+				editing -> {
+					exportBlueprintButton.setEnabled(!editing);
+					bankLayoutModel.setEditingBlueprint(editing);
+				});
 			blueprintEditor.configureBankPreview(snapshot -> {
 				if (previewOnBank.isSelected() && bankDialog != null && bankDialog.isVisible()) bankPreview.accept(snapshot);
 			});

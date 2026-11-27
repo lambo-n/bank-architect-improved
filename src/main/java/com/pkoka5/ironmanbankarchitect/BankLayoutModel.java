@@ -38,6 +38,8 @@ interface BankLayoutModel
 	{
 		completed.accept(false);
 	}
+	/** An open blueprint edit; automatic bank re-analysis waits until it ends. */
+	default void setEditingBlueprint(boolean editing) { }
 	void saveOptions(BankLayoutOptions options);
 	void saveBlockOrder(String tagKey, List<String> blockKeys);
 	void captureCurrentBank(String name, BankOrganizationPreview expected,

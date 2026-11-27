@@ -153,6 +153,42 @@ public class BankCaptureLifecycleTest
 		}
 	}
 
+	/** A deposit or withdrawal while editing must not discard the player's blueprint draft. */
+	@Test
+	public void aBlueprintEditStillSavesAfterTheBankChangesWhileEditing() throws Exception
+	{
+		Fixture fixture = new Fixture();
+		fixture.model.saveItemOrder(0, Arrays.asList(1755, 995, 2347), fixture.preview,
+			fixture.model.editingContext(), fixture.result::set);
+		fixture.items = new Item[]{new Item(995, 250), new Item(2347, 1), new Item(1755, 1), new Item(952, 1)};
+		fixture.complete();
+		assertEquals(Boolean.TRUE, fixture.result.get());
+		assertEquals(Arrays.asList(1755, 995, 2347), ids(fixture.model.options().itemOrders()
+			.apply(fixture.preview, fixture.model.plan()), 0));
+	}
+
+	@Test
+	public void bankChangesWaitUntilTheBlueprintEditEnds() throws Exception
+	{
+		Fixture fixture = new Fixture();
+		java.util.concurrent.atomic.AtomicInteger analyses = new java.util.concurrent.atomic.AtomicInteger();
+		set(fixture.plugin, "bankAnalysis", new com.pkoka5.ironmanbankarchitect.analysis.BankAnalysis(
+			command -> analyses.incrementAndGet(), command -> {}, java.util.Optional::empty, status -> {},
+			id -> java.util.Optional.empty(), BankPresets.IRONMAN));
+		fixture.autoGuide = true;
+		fixture.controller.setBankOpen(true);
+		analyses.set(0);
+		fixture.model.setEditingBlueprint(true);
+		fixture.items = new Item[]{new Item(995, 250), new Item(2347, 1), new Item(1755, 1)};
+		fixture.plugin.onItemContainerChanged(new net.runelite.api.events.ItemContainerChanged(InventoryID.BANK, null));
+		assertEquals("Editing defers automatic analysis", 0, analyses.get());
+		fixture.model.setEditingBlueprint(false);
+		fixture.complete();
+		assertEquals("The deferred change is analyzed once editing ends", 1, analyses.get());
+		fixture.plugin.onItemContainerChanged(new net.runelite.api.events.ItemContainerChanged(InventoryID.BANK, null));
+		assertEquals("Outside editing a change analyzes immediately", 2, analyses.get());
+	}
+
 	@Test
 	public void aFullProfileListDoesNotEvictOrOverwriteAnExistingLayout() throws Exception
 	{
@@ -231,6 +267,8 @@ public class BankCaptureLifecycleTest
 		private final BankLayoutModel model;
 		private Item[] items = {new Item(995, 100), new Item(2347, 1), new Item(1755, 1)};
 		private boolean bankOpen = true;
+		private boolean autoGuide;
+		private IronmanBankArchitectPlugin plugin;
 		private int tabOneCount;
 		private boolean callbackOnEdt;
 
@@ -254,6 +292,7 @@ public class BankCaptureLifecycleTest
 						values.put(key, (String) arguments[0]);
 						return null;
 					}
+					if ("autoGuide".equals(key)) return autoGuide;
 					return method.getReturnType() == String.class ? values.getOrDefault(key, "") : unusedValue(method.getReturnType());
 				});
 			Widget bankItems = (Widget) Proxy.newProxyInstance(getClass().getClassLoader(), new Class<?>[]{Widget.class},
@@ -279,7 +318,7 @@ public class BankCaptureLifecycleTest
 						default: return unusedValue(method.getReturnType());
 					}
 				});
-			IronmanBankArchitectPlugin plugin = new IronmanBankArchitectPlugin();
+			plugin = new IronmanBankArchitectPlugin();
 			set(plugin, "config", config);
 			PresetTestSettings.attach(plugin, config, values);
 			set(plugin, "client", client);
