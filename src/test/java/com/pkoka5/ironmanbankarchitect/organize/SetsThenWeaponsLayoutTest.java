@@ -69,6 +69,34 @@ public class SetsThenWeaponsLayoutTest
 		assertEquals("Every slot is kept somewhere", entries.size(), preview.getPlannedItemCount());
 	}
 
+	@Test public void aSavedCategoryChoiceLeavingTheGridDoesNotShiftTheColumns()
+	{
+		Map<Integer, GearStats> stats = new HashMap<>();
+		CombatQualityReport.FACTS.forEach((id, fact) -> { if (fact.stats != null) stats.put(id, fact.stats); });
+		List<BankItemSnapshot> entries = new ArrayList<>();
+		for (int[] row : REPORTED_MAIN_GEAR) entries.add(new BankItemSnapshot(row[0], row[1], entries.size(), row[2] == 1));
+		BankPreset preset = BankPresets.MAIN;
+		BankLayoutPlan plan = BankLayoutPlan.defaultFor(preset);
+		BankLayoutOptions base = BankLayoutOptions.defaultFor(preset);
+		// Black d'hide body and a fire cape were sent to Tools in the editor; both sit in the gear grid otherwise.
+		Map<String, BlueprintItemOrders.Destination> choices = new HashMap<>();
+		choices.put("2503#0", new BlueprintItemOrders.Destination(plan.destinationOf("tools"), "gear", "tools"));
+		choices.put("6570#0", new BlueprintItemOrders.Destination(plan.destinationOf("tools"), "gear", "tools"));
+		BankLayoutOptions options = new BankLayoutOptions(true, base.fillHerbloreRows(), false, Collections.emptyMap(),
+			GearLayout.GRID_SETS_WEAPONS, base.potionDoses(), base.runeOrder(), base.teleportOrder(), false)
+			.withItemOrders(BlueprintItemOrders.EMPTY.withDestinations(choices));
+		BankOrganizationPreview preview = PreviewFixtureBuilder.build(new BankSnapshot(entries), CompositeItemCatalog.DEFAULT,
+			preset, id -> Optional.ofNullable(stats.get(id)), ItemValueSource.NONE, CategoryOverrideSource.NONE, plan, options);
+		List<Integer> placed = preview.getCategories().get(plan.destinationOf("gear")).getItems().stream()
+			.map(BankPreviewItem::getItemId).collect(Collectors.toList());
+		assertFalse(placed.contains(2503));
+		assertFalse(placed.contains(6570));
+		assertTrue(preview.getCategories().get(plan.destinationOf("tools")).getItems().stream().anyMatch(item -> item.getItemId() == 2503));
+		for (int[] column : new int[][] {{12496, 12492, 12494, 12490, 19921}, {30750, 30753, 30756}, {29280, 29283, 29286}})
+			for (int piece = 1; piece < column.length; piece++)
+				assertEquals("Vertical " + column[piece], placed.indexOf(column[piece - 1]) + 8, placed.indexOf(column[piece]));
+	}
+
 	@Test public void anItemHoldingTwoBankSlotsNoLongerCancelsTheColumns()
 	{
 		int[][] sets = {{24419, 24420, 24421}, {27235, 27238, 27241}, {30750, 30753, 30756}};

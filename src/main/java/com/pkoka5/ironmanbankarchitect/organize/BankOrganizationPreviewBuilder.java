@@ -304,6 +304,19 @@ public final class BankOrganizationPreviewBuilder
 					category = preset.getCategory(tag.getCategoryKey());
 					reason += " Its category was deleted.";
 				}
+				// An editor choice is laid out where it was sent; lifting it out after layout
+				// would collapse its old slot and shift every later cell, breaking columns.
+				BlueprintItemOrders.Destination chosen = options.itemOrders().destinations().get(catalogItem.getItemId() + "#0");
+				// Copies of one item are routed one by one after layout; only a lone item moves here.
+				if (chosen != null && !chosen.isCaptured() && BankTags.sameOriginalTag(chosen.originalTag, tag.getKey())
+					&& bankItem.getPhysicalSlotQuantities().size() <= 1
+					&& !plan.isDeleted(chosen.tag) && plan.destinationOf(chosen.tag) == chosen.tab)
+				{
+					tag = BankTags.isCustom(chosen.tag) ? plan.tag(chosen.tag) : BankTags.byKey(chosen.tag);
+					category = BankTags.isCustom(chosen.tag) ? new BankCategory(chosen.tag, tag.getName())
+						: preset.getCategory(tag.getCategoryKey());
+					reason = "Saved item destination.";
+				}
 				routedTag = tag;
 				// A placeholder holds its bank slot, so it counts like the item it stands for.
 				tagCounts.merge(tag.getKey(),1,Integer::sum);
