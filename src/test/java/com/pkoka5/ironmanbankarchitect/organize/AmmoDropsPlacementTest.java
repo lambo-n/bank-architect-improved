@@ -134,7 +134,7 @@ public class AmmoDropsPlacementTest
 	}
 
 	@Test
-	public void placeholdersKeepTheirDropsDestinationWithoutCountingAsOwnedStock()
+	public void placeholdersKeepTheirDropsDestinationAndCountAsSlots()
 	{
 		BankSnapshot bank = new BankSnapshot(Arrays.asList(new BankItemSnapshot(892, 0, 0, true),
 			new BankItemSnapshot(2, 0, 1, true), new BankItemSnapshot(11212, 357, 2),
@@ -148,7 +148,7 @@ public class AmmoDropsPlacementTest
 		assertTrue(item(preview, 2).isPlaceholder());
 		assertTrue(item(preview, 806).isPlaceholder());
 		assertTrue(item(preview, 9243).isPlaceholder());
-		assertEquals(2, preview.getTagCounts().get("loot-ammunition").intValue());
+		assertEquals(6, preview.getTagCounts().get("loot-ammunition").intValue());
 		assertPreserved(bank, preview);
 	}
 

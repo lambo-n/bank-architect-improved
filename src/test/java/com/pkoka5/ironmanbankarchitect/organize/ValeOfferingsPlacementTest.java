@@ -61,7 +61,7 @@ public class ValeOfferingsPlacementTest
 	}
 
 	@Test
-	public void offeringsPlaceholderKeepsItsCurrencyDestinationWithoutAnOwnedItemCount()
+	public void offeringsPlaceholderKeepsItsCurrencyDestinationAndCountsAsASlot()
 	{
 		for (BankPreset preset : PRESETS)
 		{
@@ -70,7 +70,7 @@ public class ValeOfferingsPlacementTest
 			assertAt(preview, plan, OFFERINGS, "currency");
 			assertTrue(item(preview, OFFERINGS).isPlaceholder());
 			assertEquals(0, item(preview, OFFERINGS).getQuantity());
-			assertEquals(Integer.valueOf(1), preview.getTagCounts().get("currency"));
+			assertEquals(Integer.valueOf(2), preview.getTagCounts().get("currency"));
 		}
 	}
 

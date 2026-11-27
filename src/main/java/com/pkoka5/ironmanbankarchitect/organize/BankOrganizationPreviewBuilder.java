@@ -305,10 +305,8 @@ public final class BankOrganizationPreviewBuilder
 					reason += " Its category was deleted.";
 				}
 				routedTag = tag;
-				if (!bankItem.isPlaceholder())
-				{
-					tagCounts.merge(tag.getKey(),1,Integer::sum);
-				}
+				// A placeholder holds its bank slot, so it counts like the item it stands for.
+				tagCounts.merge(tag.getKey(),1,Integer::sum);
 				int destination = plan.destinationOf(tag.getKey());
 				if (destination < 0)
 				{

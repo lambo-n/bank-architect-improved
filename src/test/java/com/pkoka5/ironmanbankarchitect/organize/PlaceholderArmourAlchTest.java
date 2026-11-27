@@ -151,7 +151,7 @@ public class PlaceholderArmourAlchTest
 		assertTag(preview, RUNE_FULL, "alch");
 		assertTrue(item(preview, RUNE_FULL).isPlaceholder());
 		assertEquals(0, item(preview, RUNE_FULL).getQuantity());
-		assertEquals(0, preview.getTagCounts().getOrDefault("alch", 0).intValue());
+		assertEquals(1, preview.getTagCounts().getOrDefault("alch", 0).intValue());
 	}
 
 	@Test

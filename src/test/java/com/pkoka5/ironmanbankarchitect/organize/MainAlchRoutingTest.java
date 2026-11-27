@@ -198,7 +198,7 @@ public class MainAlchRoutingTest
 
 		assertAt(preview, "alch", RUNE_BODY);
 		assertAt(preview, "gear", BANDOS_BODY);
-		assertEquals(0, alchCount(preview));
+		assertEquals(1, alchCount(preview));
 		assertTrue(item(preview, RUNE_BODY).isPlaceholder());
 		assertEquals(0, item(preview, RUNE_BODY).getQuantity());
 	}

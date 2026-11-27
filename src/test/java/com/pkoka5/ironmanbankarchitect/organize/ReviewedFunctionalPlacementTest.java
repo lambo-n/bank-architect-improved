@@ -142,7 +142,7 @@ public class ReviewedFunctionalPlacementTest
 		assertEquals("Reviewed tool role changes without moving its captured physical destination",
 			"alch", item(corrected, 1275).getLayoutTagKey());
 		assertEquals(1, corrected.getTagCounts().getOrDefault("alch", 0).intValue());
-		assertEquals(corrected.getPlannedItemCount() - 1,
+		assertEquals(corrected.getPlannedItemCount(),
 			corrected.getTagCounts().values().stream().mapToInt(Integer::intValue).sum());
 	}
 

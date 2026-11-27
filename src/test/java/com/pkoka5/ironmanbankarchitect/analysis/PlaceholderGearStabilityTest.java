@@ -148,7 +148,7 @@ public class PlaceholderGearStabilityTest
 		BankOrganizationPreview withdrawn = session.analyze(new BankSnapshot(withdrawnEntries));
 		assertEquals(tabIds(owned), tabIds(withdrawn));
 		assertPhysicalContents(new BankSnapshot(withdrawnEntries), withdrawn);
-		assertEquals(Integer.valueOf(14), withdrawn.getTagCounts().get("gear"));
+		assertEquals("Withdrawn pieces keep their slots and their count", owned.getTagCounts().get("gear"), withdrawn.getTagCounts().get("gear"));
 		assertComplete(withdrawn, physicalOrder, tabCounts);
 		BankOrganizationPreview returned = session.analyze(new BankSnapshot(entries));
 		assertEquals(tabIds(owned), tabIds(returned));

@@ -266,7 +266,7 @@ public class AlchFeedbackRoutingTest
 			assertTag(preview, DRAGON_HALBERD, "alch");
 			assertTrue(item(preview, DRAGON_HALBERD).isPlaceholder());
 			assertEquals(0, item(preview, DRAGON_HALBERD).getQuantity());
-			assertEquals(0, alchCount(preview));
+			assertEquals(1, alchCount(preview));
 		}
 	}
 

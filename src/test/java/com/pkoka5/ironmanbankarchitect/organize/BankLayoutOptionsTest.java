@@ -164,9 +164,8 @@ public class BankLayoutOptionsTest
 		assertTrue(BankLayoutOptions.DEFAULTS.gatherFrequentlyUsed());
 		assertTrue(tagCount(build(toolBank, BankLayoutOptions.DEFAULTS), "frequently-used") > 0);
 		assertEquals(0, tagCount(build(toolBank, gatheringOff), "frequently-used"));
-		// Tag counters count real items; the placeholder still occupies a
-		// physical blueprint slot in the Tools destination.
-		assertEquals(3, tagCount(build(toolBank, gatheringOff), "tools"));
+		// Tag counters count bank slots, so the placeholder counts too.
+		assertEquals(4, tagCount(build(toolBank, gatheringOff), "tools"));
 		int toolsTab = BankLayoutPlan.defaultFor(BankPresets.IRONMAN).destinationOf("tools");
 		assertTrue(build(toolBank, gatheringOff).getCategories().get(toolsTab).getItems().stream()
 			.anyMatch(item -> item.getItemId() == 11920 && item.isPlaceholder()));

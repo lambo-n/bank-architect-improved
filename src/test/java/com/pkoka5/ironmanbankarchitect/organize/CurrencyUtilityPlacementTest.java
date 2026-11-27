@@ -107,7 +107,7 @@ public class CurrencyUtilityPlacementTest
 	}
 
 	@Test
-	public void placeholdersRetainCurrencyAndTeleportDestinationsWithoutOwnedTagCounts()
+	public void placeholdersRetainCurrencyAndTeleportDestinationsAndCountAsSlots()
 	{
 		BankLayoutPlan plan = separatedPlan();
 		BankOrganizationPreview preview = build(bank(true, 12012, 22947), plan, CategoryOverrideSource.NONE);
@@ -116,7 +116,8 @@ public class CurrencyUtilityPlacementTest
 		assertTrue(item(preview, 12012).isPlaceholder());
 		assertTrue(item(preview, 22947).isPlaceholder());
 		assertEquals(0, item(preview, 12012).getQuantity());
-		assertTrue(preview.getTagCounts().isEmpty());
+		assertEquals(Integer.valueOf(1), preview.getTagCounts().get("currency"));
+		assertEquals(Integer.valueOf(1), preview.getTagCounts().get("teleports"));
 	}
 
 	@Test

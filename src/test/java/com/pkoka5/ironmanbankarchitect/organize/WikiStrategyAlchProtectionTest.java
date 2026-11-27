@@ -82,7 +82,7 @@ public class WikiStrategyAlchProtectionTest
 					BankOrganizationPreview preview = build(pair(candidate, quantity, upgrade, replacementQuantity), stats);
 					assertTag(preview, candidate, "alch");
 					assertAt(preview, candidate, plan.destinationOf("alch"));
-					assertEquals(quantity == 0 ? 0 : 1, preview.getTagCounts().getOrDefault("alch", 0).intValue());
+					assertEquals(1, preview.getTagCounts().getOrDefault("alch", 0).intValue());
 				}
 		}
 	}

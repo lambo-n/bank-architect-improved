@@ -418,7 +418,7 @@ public final class BlueprintItemOrders
 		for (int tab = 0; tab < routed.size(); tab++)
 		{
 			for (BankPreviewItem item : routed.get(tab))
-				if (!item.isPlaceholder() && item.getLayoutTagKey() != null)
+				if (item.getLayoutTagKey() != null)
 					counted.computeIfAbsent(item.getLayoutTagKey(), key -> new java.util.HashSet<>()).add(item.getItemId());
 			tabs.add(new BankCategoryPreview(preview.getCategories().get(tab).getCategory(), routed.get(tab), modified.contains(tab)));
 		}
