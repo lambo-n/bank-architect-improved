@@ -17,7 +17,7 @@ the seed list or scale requires updating this note and the test-scope
 | Simulated scenario banks | 1,800 |
 | Seed derivation within each protocol seed | `protocol seed + zero-based run index` |
 | Registry resource | `src/main/resources/com/pkoka5/ironmanbankarchitect/catalog/item-registry.tsv` |
-| Registry SHA-256 | `2f577111a105866c26b03b142895ac719ee89a455d060535252580b0b329f028` (line endings normalised to LF) |
+| Registry SHA-256 | `3227bad6c8d39e26e16e70142f101fd610c8ee2c88d72fbcf6299c01b74022ad` (line endings normalised to LF) |
 
 Version 2 adds 24 reviewed Fractured Archive reward states to the registry on
 23 October 2026. Seeds, scale, scenarios and occurrence semantics are unchanged.

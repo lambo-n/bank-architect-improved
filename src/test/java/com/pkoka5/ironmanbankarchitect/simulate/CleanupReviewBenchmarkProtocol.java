@@ -10,7 +10,7 @@ final class CleanupReviewBenchmarkProtocol
 	static final int MAX_ITEMS = 120;
 	/** Of the registry with line endings normalised to LF, so every checkout agrees. */
 	static final String REGISTRY_SHA256 =
-		"2f577111a105866c26b03b142895ac719ee89a455d060535252580b0b329f028";
+		"3227bad6c8d39e26e16e70142f101fd610c8ee2c88d72fbcf6299c01b74022ad";
 
 	private CleanupReviewBenchmarkProtocol()
 	{

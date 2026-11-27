@@ -14,7 +14,7 @@ public class GearTierCatalogTest
 	{
 		GearTierCatalog catalog = GearTierCatalog.INSTANCE;
 
-		assertEquals(355, catalog.size());
+		assertEquals(356, catalog.size());
 		assertEquals(OptionalInt.of(5), catalog.tierOf(26382)); // Torva full helm, End
 		assertEquals(OptionalInt.of(4), catalog.tierOf(11832)); // Bandos chestplate, Late
 		assertEquals(OptionalInt.of(3), catalog.tierOf(1275)); // Rune pickaxe, Mid
@@ -31,6 +31,19 @@ public class GearTierCatalogTest
 			assertEquals("Obsidian armour " + itemId,
 				OptionalInt.of(3), GearTierCatalog.INSTANCE.tierOf(itemId));
 		}
+	}
+
+	/** Issue #54: the imbued ancient cape is a Zarosian recolour with the same stats as the imbued god capes. */
+	@Test
+	public void imbuedAncientCapeFamilyMatchesTheImbuedGodCapes()
+	{
+		GearTierCatalog catalog = GearTierCatalog.INSTANCE;
+		assertEquals(catalog.tierOf(21791), catalog.tierOf(34633));
+		assertEquals(catalog.tierOf(24248, "Imbued saradomin cape (l)"), catalog.tierOf(34637, "Imbued ancient cape (l)"));
+		assertEquals(catalog.tierOf(24236, "Imbued saradomin cape (broken)"), catalog.tierOf(34635, "Imbued ancient cape (broken)"));
+		for (int itemId : new int[] {34607, 34625, 34629, 34633, 34635, 34637})
+			assertEquals("Imbued ancient cape state " + itemId, ItemCategory.GEAR,
+				CompositeItemCatalog.DEFAULT.describeOrUnknown(itemId).getCategory());
 	}
 
 	@Test
