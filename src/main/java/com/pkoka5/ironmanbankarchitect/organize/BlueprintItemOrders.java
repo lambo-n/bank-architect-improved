@@ -372,8 +372,8 @@ public final class BlueprintItemOrders
 		java.util.function.BiPredicate<Integer, Destination> retainSavedDestination)
 	{
 		boolean captured = isCaptured();
-		List<List<BankPreviewItem>> routed = new ArrayList<>();
-		for (int i = 0; i < preview.getCategories().size(); i++) routed.add(new ArrayList<>());
+		List<List<BankPreviewItem>> routed = new ArrayList<>(), incoming = new ArrayList<>();
+		for (int i = 0; i < preview.getCategories().size(); i++) { routed.add(new ArrayList<>()); incoming.add(new ArrayList<>()); }
 		Map<Integer, Integer> occurrences = new LinkedHashMap<>();
 		java.util.Set<Integer> modified = new java.util.HashSet<>();
 		for (int tab = 0; tab < preview.getCategories().size(); tab++)
@@ -390,7 +390,7 @@ public final class BlueprintItemOrders
 				if (target != null && cleanup >= 0 && cleanup < routed.size() && plan.isDeleted(target.tag)
 					&& (target.captured || savedTagApplies))
 				{
-					routed.get(cleanup).add(identified.withLayoutTag(BankLayoutPlan.FALLBACK_TAG_KEY)
+					incoming.get(cleanup).add(identified.withLayoutTag(BankLayoutPlan.FALLBACK_TAG_KEY)
 						.withPlacementReason("Its category was deleted."));
 					modified.add(tab);
 					modified.add(cleanup);
@@ -400,7 +400,8 @@ public final class BlueprintItemOrders
 						&& plan != null && plan.destinationOf(target.tag) == target.tab))
 				{
 					BankPreviewItem placed = savedTagApplies ? identified.withLayoutTag(target.tag) : identified;
-					routed.get(target.tab).add(placed.withPlacementReason(target.captured
+					// Captured routes keep physical order; editor routes join their category's block.
+					(target.captured ? routed : incoming).get(target.tab).add(placed.withPlacementReason(target.captured
 						? "Saved bank position. " + (savedTagApplies ? "Saved category." : item.getPlacementReason())
 						: "Saved item destination."));
 					modified.add(tab);
@@ -409,6 +410,9 @@ public final class BlueprintItemOrders
 				else routed.get(tab).add(identified);
 			}
 		}
+		for (int tab = 0; tab < routed.size(); tab++)
+			for (BankPreviewItem item : incoming.get(tab))
+				insertInBlock(routed.get(tab), item, plan == null ? Collections.emptyList() : plan.getTagKeys(tab));
 		Map<String, java.util.Set<Integer>> counted = new LinkedHashMap<>();
 		List<BankCategoryPreview> tabs = new ArrayList<>();
 		for (int tab = 0; tab < routed.size(); tab++)
@@ -421,6 +425,20 @@ public final class BlueprintItemOrders
 		Map<String, Integer> counts = new LinkedHashMap<>();
 		counted.forEach((tag, ids) -> counts.put(tag, ids.size()));
 		return new BankOrganizationPreview(preview.getPreset(), tabs, counts, preview.getBlockDescriptors());
+	}
+
+	/** Joins the end of the item's tag block, or the gap where that block belongs in the tab's tag order. */
+	private static void insertInBlock(List<BankPreviewItem> items, BankPreviewItem item, List<String> tags)
+	{
+		int rank = tags.indexOf(item.getLayoutTagKey()), same = -1, earlier = -1;
+		for (int i = 0; i < items.size(); i++)
+		{
+			String tag = items.get(i).getLayoutTagKey();
+			if (items.get(i).isBlank() || tag == null) continue;
+			if (tag.equals(item.getLayoutTagKey())) same = i + 1;
+			else if (rank >= 0 && tags.indexOf(tag) >= 0 && tags.indexOf(tag) < rank) earlier = i + 1;
+		}
+		items.add(same >= 0 ? same : earlier >= 0 ? earlier : rank >= 0 ? 0 : items.size(), item);
 	}
 
 	public String serialize()
