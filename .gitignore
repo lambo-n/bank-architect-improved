@@ -17,6 +17,9 @@ out/
 hs_err_pid*
 replay_pid*
 
+# Local dev client settings, including the Jagex session token. Never commit.
+dev.env
+
 # Local third-party community-template research cache. Never ship or commit
 # individual player layouts; only reviewed aggregate findings belong in git.
 tools/research/community-templates/cache/

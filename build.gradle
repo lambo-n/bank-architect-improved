@@ -58,6 +58,21 @@ tasks.register('run', JavaExec) {
 	mainClass = pluginMainClass
 	enableAssertions = true
 	args '--developer-mode'
+	// Optional, untracked dev.env (KEY=VALUE lines, # comments) for local-only settings such as
+	// the JX_* Jagex account login variables. Real environment variables take precedence.
+	def devEnv = file('dev.env')
+	if (devEnv.isFile())
+	{
+		devEnv.eachLine { line ->
+			def entry = line.trim()
+			int split = entry.indexOf('=')
+			if (entry && !entry.startsWith('#') && split > 0)
+			{
+				def key = entry.substring(0, split).trim()
+				if (System.getenv(key) == null) environment key, entry.substring(split + 1).trim()
+			}
+		}
+	}
 	if (System.getProperty('os.name').toLowerCase().contains('mac'))
 	{
 		jvmArgs '--add-exports', 'java.desktop/com.apple.eawt=ALL-UNNAMED'
