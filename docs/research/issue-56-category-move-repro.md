@@ -96,4 +96,64 @@ Run with `./gradlew test --tests '*Issue56Scenario'` and read the output in
 `build/test-results/test/*Issue56Scenario.xml`.
 
 ```java
+package com.pkoka5.ironmanbankarchitect.organize;
+
+import com.pkoka5.ironmanbankarchitect.guide.BankTabPlan;
+import java.util.*;
+import org.junit.Test;
+
+/** Replays the reporter's sequence: cat1 tab 5 -> tab 7 (with cat2), then empty tab 6 moved to the bottom. */
+public class Issue56Scenario
+{
+	@Test public void replay()
+	{
+		BankLayoutPlan plan = BankLayoutPlan.defaultFor(BankPresets.IRONMAN);
+		String cat1 = "currency", cat2 = "tools";
+		// Arrange: tab 5 = cat1 only, tab 6 = empty, tab 7 = cat2 only (other tags pushed to tab 8).
+		for (int d = 5; d <= 7; d++) for (String tag : new ArrayList<>(plan.getTagKeys(d))) plan = plan.withTagAt(tag, 8);
+		plan = plan.withTagAt(cat1, 8).withTagAt(cat2, 8).withTagAt(cat1, 5).withTagAt(cat2, 7).completedFor(BankPresets.IRONMAN);
+		// Give every tag one item and capture it in place ("Save current bank...").
+		Map<String, Integer> idOf = new LinkedHashMap<>();
+		StringBuilder saved = new StringBuilder("v2");
+		int id = 1000;
+		for (int d = 0; d < BankLayoutPlan.DESTINATION_COUNT; d++)
+			for (String tag : plan.getTagKeys(d)) { idOf.put(tag, ++id); saved.append("|c:").append(id).append("#0:").append(d).append(':').append(tag).append(':').append(tag); }
+		BlueprintItemOrders orders = BlueprintItemOrders.parse(saved.toString());
+		show("0. start", plan, orders, idOf);
+
+		BankLayoutPlan moved = plan.withTagAt(cat1, 7);                         // sidebar: cat1 -> Tab 7 (moveTagTo -> save)
+		orders = AfterSave.orders(orders, plan, moved); plan = moved;
+		show("1. cat1 combined into Tab 7", plan, orders, idOf);
+
+		plan = plan.withDestinationMoved(6, 9, BankPresets.IRONMAN);              // sidebar: empty Tab 6 moved to bottom (moveTab)
+		orders = orders.withDestinationMoved(6, 9);
+		show("2. empty Tab 6 moved to bottom", plan, orders, idOf);
+	}
+
+	private static void show(String step, BankLayoutPlan plan, BlueprintItemOrders orders, Map<String, Integer> idOf)
+	{
+		List<List<BankPreviewItem>> contents = new ArrayList<>();
+		for (int d = 0; d < BankLayoutPlan.DESTINATION_COUNT; d++) contents.add(new ArrayList<>());
+		idOf.forEach((tag, item) -> contents.get(plan.destinationOf(tag)).add(new BankPreviewItem(item, tag, 1).withLayoutTag(tag)));
+		List<BankCategoryPreview> tabs = new ArrayList<>();
+		for (int d = 0; d < BankLayoutPlan.DESTINATION_COUNT; d++)
+			tabs.add(new BankCategoryPreview(new BankCategory("tab-" + d, "Tab " + d), contents.get(d)));
+		BankOrganizationPreview routed = orders.apply(new BankOrganizationPreview(BankPresets.IRONMAN, tabs), plan);
+		System.out.println("== " + step);
+		for (int d = 4; d <= 9; d++)
+		{
+			List<String> got = new ArrayList<>();
+			for (BankPreviewItem item : routed.getCategories().get(d).getItems()) got.add(item.getLayoutTagKey());
+			System.out.println("  sidebar Tab " + d + " " + plan.getTagKeys(d) + "  | blueprint dest " + d + " " + got);
+		}
+		StringBuilder game = new StringBuilder("  numbered bank tabs (empty skipped): ");
+		for (BankTabPlan.TargetTab t : BankTabPlan.fromPreview(routed, plan).getNumberedTabs())
+		{
+			List<String> tags = new ArrayList<>();
+			for (BankPreviewItem item : t.getItems()) if (!tags.contains(item.getLayoutTagKey())) tags.add(item.getLayoutTagKey());
+			if (t.getBankTabNumber() >= 4) game.append(t.getBankTabNumber()).append('=').append(tags.contains("currency") || tags.contains("tools") ? tags : "…").append("  ");
+		}
+		System.out.println(game);
+	}
+}
 ```
